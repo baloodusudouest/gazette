@@ -21,6 +21,7 @@ Usage (dans une appli) :
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import time
@@ -30,6 +31,8 @@ import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
+
+log = logging.getLogger("maison.paperless")
 
 VERSION = "0.12.0"            # version du socle d'où vient ce fichier
 VERSION_API = 10              # relevée par la sonde du 21/11/2026 (Paperless-ngx 3.5.1)
@@ -194,6 +197,18 @@ class Paperless:
         champs.append(("document", (nom_fichier or "document.pdf", pdf)))
         self._appel("POST", "/api/documents/post_document/", multipart=champs)
 
+    def modifier(self, doc_id: int, type_id: int | None, etiquettes: list[int]) -> None:
+        """Type et étiquettes d'un document déjà rangé ; les étiquettes déjà posées sont gardées."""
+        if self.lecture_seule:
+            raise ErreurPaperless(0, "lecture seule")
+        d = self._appel("GET", f"/api/documents/{int(doc_id)}/?fields=id,tags,document_type") or {}
+        tags = sorted(set(d.get("tags") or []) | set(etiquettes))
+        corps: dict = {"tags": tags}
+        if type_id:
+            corps["document_type"] = type_id
+        if tags != sorted(d.get("tags") or []) or (type_id and type_id != d.get("document_type")):
+            self._appel("PATCH", f"/api/documents/{int(doc_id)}/", corps=corps)
+
     def documents(self, etiquette_id: int, champs: str = "id,title,owner,created,added,modified,tags") -> list[dict]:
         """Tous les documents visibles portant cette étiquette (toutes les pages)."""
         res, page = [], 1
@@ -226,7 +241,7 @@ class FileEnvois:
     """
 
     def __init__(self, client: Paperless, *, chemin: str | Path | None = None, charger=None, sauver=None,
-                 lire_source=None, apres_range=None, horloge=time.time, dormir=time.sleep):
+                 lire_source=None, apres_range=None, horloge=time.time, dormir=time.sleep, completer=None):
         if chemin is None and (charger is None or sauver is None):
             raise ValueError("chemin, ou charger et sauver, sont nécessaires")
         self.client = client
@@ -235,6 +250,7 @@ class FileEnvois:
         self._sauver = sauver
         self.lire_source = lire_source
         self.apres_range = apres_range               # rappel(element) quand un document est rangé (numéro connu)
+        self.completer = completer                   # (element) → {type_nom, etiquettes} du moment, avant l'envoi (socle 0.12.3, repris de Dîme 1.6.0)
         self.horloge = horloge
         self.dormir = dormir
         self._verrou = threading.RLock()
@@ -345,8 +361,8 @@ class FileEnvois:
         if self.apres_range and el:
             try:
                 self.apres_range(el)
-            except Exception:                            # noqa: BLE001 — le rappel de l'appli ne bloque pas la file
-                pass
+            except Exception as ex:                      # noqa: BLE001 — le rappel de l'appli ne bloque pas la file
+                log.warning("Paperless : rappel après rangement en échec (%s : %s)", type(ex).__name__, str(ex)[:160])
         return True
 
     def _retrouver(self, e: dict) -> bool:
@@ -380,6 +396,11 @@ class FileEnvois:
         pdf = self.lire_source(e["source"])
         if not pdf:
             raise RuntimeError("source introuvable")
+        if self.completer:
+            try:
+                e = {**e, **{k: v for k, v in (self.completer(e) or {}).items() if v}}
+            except Exception as ex:                  # noqa: BLE001 — l'envoi garde les valeurs mises en file
+                log.warning("Paperless : complément avant envoi en échec (%s : %s)", type(ex).__name__, str(ex)[:160])
         type_id = self.client.type_document(e["type_nom"]) if e.get("type_nom") else None
         etiquettes = [i for i in (self.client.etiquette(n) for n in e.get("etiquettes") or []) if i]
         self.client.envoyer_brut(pdf, e["nom_fichier"], e["titre"], e.get("date"), type_id, etiquettes)
@@ -408,4 +429,4 @@ def declarer_service(services, client: Paperless, file: FileEnvois | None, *, li
                      reglage=reglage,
                      derniere_ecriture=(lambda: file.resume()["dernier_range"]) if file is not None else None)
     return services
-# empreinte: cfb35b8e5b20c10b
+# empreinte: b2e49b3ffd1c2fe3

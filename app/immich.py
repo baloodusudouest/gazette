@@ -207,12 +207,12 @@ class Immich:
                                                                       "page": 1, "withDeleted": False})
                         for a in ((r or {}).get("assets") or {}).get("items") or []:
                             gens += self._gens(a["id"], sauf)
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as ex:  # noqa: BLE001 — membres de l'album : heuristique, on continue sans
+                        log.warning("Immich : personnes de l'album %s illisibles (%s)", aid, type(ex).__name__)
                     self._gens_album[aid] = gens
                 personnes += [g for g in self._gens_album.get(aid, []) if g and g[1]]
-        except Exception:  # noqa: BLE001 — album.read absent : pas d'albums
-            pass
+        except Exception as ex:  # noqa: BLE001 — album.read absent : pas d'albums
+            log.warning("Immich : albums de la photo %s illisibles (%s)", asset, type(ex).__name__)
         uniques: list[str] = []
         ids: list[str] = []
         for iid, x in personnes:

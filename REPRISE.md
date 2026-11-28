@@ -2,6 +2,8 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+## État (28/11/2026) — 0.31.6 : erreurs d'albums Immich et de note de préparation journalisées ; `paperless.py` du socle 0.12.3. Jamais essayé sur la vraie installation.
+
 ## Changement (28/11/2026) — 0.31.5 : sujets interdits, plus de passage en silence
 - `main.py` : `_MANQUES` (ContextVar posée par `garde`, une liste par demande ; les routes synchrones la reçoivent par copie du contexte) et `_manque(texte)` ; en-tête `ENTETE_FILTRE` (`X-Gazette-Filtre-Incomplet`, texte encodé par `quote`) posé par `garde` si la liste n'est pas vide. `_interdits_carnet` : 401/503 avec carnet réglé → `_manque` ; 404 → rien. `_interdits_de(p)` : identifiant carnet absent et `_liste_carnet_absente()` → `_manque`. `_interdits_du_numero` : liste de carnet absente avec des photos à identifiants → `_manque` ; photo `contexte.incomplet` (et pas `retiree`) → `_relire_contexte` (Immich relu ; encore incomplet → `HTTPException(503)`).
 - `immich.py` : `contexte` rend `incomplet: True` si `_gens` échoue (journal `log.warning`) ; les erreurs d'albums restent « pas d'albums » (heuristique, pas la photo elle-même).

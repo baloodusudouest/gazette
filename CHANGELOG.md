@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.31.6 — 28 novembre 2026 (plus d'erreur avalée, client Paperless du socle 0.12.3)
+- **Plus d'erreur avalée en silence** (revue du 28/11/2026) : albums et membres d'albums d'Immich illisibles, note d'erreur de préparation impossible → une ligne de journal ; le comportement ne change pas.
+- `app/paperless.py` du socle 0.12.3 (signé) : rappels en échec journalisés ; `modifier` et `completer` disponibles (inutilisés ici). `tests/faux_paperless.py` du socle.
+- 260 tests serveur verts. **Jamais essayé sur la vraie installation.**
+
 ## 0.31.5 — 28 novembre 2026 (sujets interdits : plus de passage en silence quand carnet ou Immich ne répondent pas)
 - **Relevé par la revue du 28/11/2026** : le filtre des sujets interdits (0.23) laissait passer sans rien dire quand carnet était injoignable sans fiche gardée, quand la liste de carnet manquait (personne, autres invités et proches des photos introuvables), ou quand Immich n'avait pas dit qui était sur une photo (erreur avalée).
 - **Choix de Julien (28/11/2026)**, contrôle pour tous (la personne, les autres invités du séjour, les proches vus sur les photos) :

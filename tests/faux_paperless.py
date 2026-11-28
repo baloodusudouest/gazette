@@ -149,6 +149,14 @@ class FauxPaperless:
                 return self._rep(404, {"detail": "Pas trouvé."})
             if methode == "DELETE":
                 return self._rep(403, {"detail": "Interdit."})
+            if methode == "PATCH":                                      # type et étiquettes (socle 0.12.3, repris de Dîme 1.6.0)
+                corps = json.loads(donnees)
+                if "tags" in corps:
+                    d["tags"] = [int(x) for x in corps["tags"]]
+                if "document_type" in corps:
+                    d["document_type"] = int(corps["document_type"])
+                self.modifications = getattr(self, "modifications", 0) + 1
+                return self._rep(200, self._doc_public(d))
             if m.group(2):
                 return 200, {"X-Version": "3.5.1"}, d["octets"]
             return self._rep(200, self._doc_public(d))

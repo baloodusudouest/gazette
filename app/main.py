@@ -160,8 +160,8 @@ def _ouvrier() -> None:
                 else:
                     ETAT["base"].maj_livret(tache, etat="a_preparer", erreur=f"{type(ex).__name__} : {ex}"[:300])
                     ETAT["base"].noter("erreur", tache, f"préparation : {type(ex).__name__} : {ex}"[:200])
-            except Exception:  # noqa: BLE001 — même la note ne doit pas arrêter la file
-                pass
+            except Exception as ex2:  # noqa: BLE001 — même la note ne doit pas arrêter la file
+                log.warning("Préparation : erreur non notée en base (%s : %s ; note : %s)", type(ex).__name__, ex, type(ex2).__name__)
         finally:
             ETAT["en_file"].discard(tache if not isinstance(tache, tuple) else ("r", tache[1]))
             file.task_done()
