@@ -14,11 +14,14 @@ la Gazette.
 album.read ou person.read, le contexte est simplement vide (jamais une erreur de page)."""
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from typing import Callable
 
 import httpx
+
+log = logging.getLogger("gazette")
 
 DELAI = 20            # secondes : une recherche sur une grande photothèque
 PAR_PAGE = 250
@@ -177,10 +180,13 @@ class Immich:
         if not self.actif or not re.fullmatch(r"[0-9a-fA-F-]{8,64}", asset or ""):
             return vide
         personnes: list[tuple[str, str]] = []
+        incomplet = False
         try:
             personnes += self._gens(asset, sauf)
-        except Exception:  # noqa: BLE001 — person.read absent : on continue sans
-            pass
+        except Exception as ex:  # noqa: BLE001 — person.read absent ou Immich injoignable : on continue sans
+            # 0.31.5 : noté sur le contexte ; le filtre des sujets interdits relit Immich et refuse s'il échoue encore
+            incomplet = True
+            log.warning("Immich : personnes de la photo %s illisibles (%s)", asset, type(ex).__name__)
         # 0.24.2 : les personnes de la photo elle-même (pas celles des albums), pour la légende de gabarit
         sur_photo = list(dict.fromkeys(x for _, x in personnes if x))
         albums: list[str] = []
@@ -214,8 +220,11 @@ class Immich:
                 ids.append(iid)
             if x and x.casefold() not in {u.casefold() for u in uniques}:
                 uniques.append(x)
-        return {"albums": list(dict.fromkeys(albums))[:4], "personnes": uniques[:PERSONNES_MAXI], "ids": ids[:20],
-                "tous": list(dict.fromkeys(tous))[:6], "sur_photo": sur_photo[:PERSONNES_MAXI]}
+        res = {"albums": list(dict.fromkeys(albums))[:4], "personnes": uniques[:PERSONNES_MAXI], "ids": ids[:20],
+               "tous": list(dict.fromkeys(tous))[:6], "sur_photo": sur_photo[:PERSONNES_MAXI]}
+        if incomplet:
+            res["incomplet"] = True
+        return res
 
     def sonder(self) -> dict:
         if not self.actif:

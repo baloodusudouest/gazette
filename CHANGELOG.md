@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 0.31.5 — 28 novembre 2026 (sujets interdits : plus de passage en silence quand carnet ou Immich ne répondent pas)
+- **Relevé par la revue du 28/11/2026** : le filtre des sujets interdits (0.23) laissait passer sans rien dire quand carnet était injoignable sans fiche gardée, quand la liste de carnet manquait (personne, autres invités et proches des photos introuvables), ou quand Immich n'avait pas dit qui était sur une photo (erreur avalée).
+- **Choix de Julien (28/11/2026)**, contrôle pour tous (la personne, les autres invités du séjour, les proches vus sur les photos) :
+  - sujets interdits illisibles côté carnet : les propositions sont rendues, avec un **avertissement** — en-tête `X-Gazette-Filtre-Incomplet` sur la réponse, bandeau orange « Filtre des sujets interdits incomplet » à l'écran (`lib/avertissement.svelte.js`, relevé par `lib/api.js` pour toutes les routes, affiché par `App.svelte`, « fermer ») ;
+  - photo dont Immich n'a pas dit qui elle montre : le contexte est marqué `incomplet` (`Immich.contexte`), Immich est **relu** au moment de générer ; toujours muet → **refus 503** avec le remède (réessayer, clé `person.read`, retirer la photo). Une photo retirée du numéro ne bloque pas ;
+  - aucun avertissement quand carnet n'est pas réglé ou ne connaît pas la personne (404) : il n'y a rien à lire.
+- Code : `main._manque`, `_MANQUES` (liste posée par la garde, une par demande), `_liste_carnet_absente`, `_relire_contexte` ; `_interdits_de(p)` passe par `_interdits_carnet` (401 et 503 → avertissement) ; `immich.py` journalise l'échec au lieu de l'avaler.
+- Tests : `tests/test_filtre_0315.py` (7), test d'écran `test_bandeau_filtre_incomplet_0315` (PC et iPhone) ; faux Immich de `test_recidive.py` complété (`/assets/{id}`, `/albums?assetId=`, comme le vrai) ; `test_contexte_d_une_photo` attend le marqueur `incomplet`. 260 tests serveur et 54 tests d'écran passent.
+- Correctif (gel par appli : les essais ❗ de Gazette restent ouverts). **Jamais essayé sur la vraie installation.**
+
 ## 0.31.4 — 27 novembre 2026 (séjour annulé : la fiche part, plus de livret figé)
 
 - **Constaté le 27/11/2026** (Julien, captures) : deux fiches de séjours annulés restaient dans Livrets, « à préparer » ; les ouvrir laissait l'écran sur « Lecture… » (erreur de page : livret vide, `contenu.une` absent).

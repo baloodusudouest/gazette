@@ -2,6 +2,12 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+## Changement (28/11/2026) — 0.31.5 : sujets interdits, plus de passage en silence
+- `main.py` : `_MANQUES` (ContextVar posée par `garde`, une liste par demande ; les routes synchrones la reçoivent par copie du contexte) et `_manque(texte)` ; en-tête `ENTETE_FILTRE` (`X-Gazette-Filtre-Incomplet`, texte encodé par `quote`) posé par `garde` si la liste n'est pas vide. `_interdits_carnet` : 401/503 avec carnet réglé → `_manque` ; 404 → rien. `_interdits_de(p)` : identifiant carnet absent et `_liste_carnet_absente()` → `_manque`. `_interdits_du_numero` : liste de carnet absente avec des photos à identifiants → `_manque` ; photo `contexte.incomplet` (et pas `retiree`) → `_relire_contexte` (Immich relu ; encore incomplet → `HTTPException(503)`).
+- `immich.py` : `contexte` rend `incomplet: True` si `_gens` échoue (journal `log.warning`) ; les erreurs d'albums restent « pas d'albums » (heuristique, pas la photo elle-même).
+- Écran : `lib/avertissement.svelte.js` (`filtre`, `noterFiltre`, `fermerFiltre`), `lib/api.js` appelle `noterFiltre` sur chaque réponse, bandeau dans `App.svelte` au-dessus de la page. `Services.svelte` (commun) a son propre `fetch` : il n'appelle aucune route qui filtre.
+- Tests : `tests/test_filtre_0315.py`, `test_ecran.py::test_bandeau_filtre_incomplet_0315`. Jamais essayé sur la vraie installation : carnet arrêté pendant une Récidive, clé Immich sans `person.read`.
+
 ## Changement (27/11/2026) — 0.31.4 : séjour annulé, la fiche part
 - `_apres_annulation` : plus aucun séjour → Gazette approuvée gardée ; sinon si `base.recidives(pid)` ou `sejours_avant` → `remettre_livret` (fiche gardée) ; sinon `supprimer_personne` + note « fiche et Gazette supprimées » (geste `fiche`). Séjour raccourci : (personne, arrivée) inchangé, rien de disparu.
 - `Base.fiches_remises_a_zero` + `main._menage_remises_a_zero` (au démarrage, après `_menage_orphelines`) : critère = livret `a_preparer` à `contenu` vide, aucun invité ni Récidive, `sejours_avant` 0, ligne de journal « Gazette remise à zéro ».

@@ -63,7 +63,8 @@ def test_contexte_d_une_photo(tmp_path):
 
     def refus(methode, chemin, corps=None):
         raise RuntimeError("clé refusée")
-    assert I.Immich("http://immich", "cle", tmp_path, lire=refus).contexte("aaaaaaaa-0001") == VIDE
+    # 0.31.5 : Immich en échec → contexte vide, marqué « incomplet » (le filtre des sujets interdits relit ou refuse)
+    assert I.Immich("http://immich", "cle", tmp_path, lire=refus).contexte("aaaaaaaa-0001") == {**VIDE, "incomplet": True}
     texte = O.texte_contexte({"albums": ["Vendanges 2023"], "personnes": ["Bastien", "Léa"]})
     assert texte == "album « Vendanges 2023 » ; avec Bastien, Léa"
     prompt = O.consigne("", "photo", "femme", "Camille", contexte={"albums": ["Vendanges 2023"], "personnes": ["Bastien"]})

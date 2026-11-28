@@ -9,6 +9,8 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
   import Archive from '@lucide/svelte/icons/archive'
   import { api } from '$lib/api.js'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
+  import { filtre, fermerFiltre } from '$lib/avertissement.svelte.js'   // 0.31.5
   import Connexion from './pages/Connexion.svelte'
   import Livrets from './pages/Livrets.svelte'
   import Livret from './pages/Livret.svelte'
@@ -110,6 +112,17 @@
           Mode lecture seule : Gazette prépare et montre les livrets mais n'imprime rien
           ({session.lecture_seule_origine === 'maison' ? 'toute la maison, MAISON_LECTURE_SEULE' : 'cette appli, GAZETTE_LECTURE_SEULE'}).
         </p>
+      {/if}
+      {#if filtre.message}
+        <!-- 0.31.5 : sujets interdits pas tous lus ; les propositions sont là, à relire avec soin (choix de Julien) -->
+        <div class="mb-4 flex items-start gap-3 rounded-xl border border-amber-400/60 bg-amber-400/10 px-4 py-2 text-sm" role="alert">
+          <TriangleAlert class="mt-0.5 size-4 shrink-0 text-amber-300" aria-hidden="true" />
+          <p class="min-w-0 flex-1 break-words">
+            <b>Filtre des sujets interdits incomplet.</b> Les propositions ont été faites sans tout vérifier : {filtre.message}.
+            Relis-les avant de les garder, ou relance quand carnet répond.
+          </p>
+          <button type="button" class="shrink-0 text-xs text-muted-foreground underline" onclick={fermerFiltre}>fermer</button>
+        </div>
       {/if}
       {#key route.page + (route.id ?? '')}
         <div in:fly={{ y: 6, duration: 180 }}>

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import hmac
 import json
 import logging
@@ -19,6 +20,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from urllib.parse import quote
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
@@ -375,6 +377,21 @@ app = FastAPI(title=APPLI, version=__version__, lifespan=cycle, docs_url=None, r
 
 # ================================================================ sécurité
 
+# 0.31.5 : manques du filtre des sujets interdits pendant une demande (carnet injoignable, liste de carnet absente).
+# La liste est posée par la garde ; les routes synchrones tournent dans un fil qui reçoit une copie du contexte,
+# donc la même liste.
+_MANQUES: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar("gazette_manques_filtre", default=None)
+ENTETE_FILTRE = "X-Gazette-Filtre-Incomplet"
+
+
+def _manque(texte: str) -> None:
+    """Note un sujet interdit qui n'a pas pu être lu : la réponse portera l'avertissement (choix de Julien, 28/11/2026)."""
+    m = _MANQUES.get()
+    if m is not None:
+        m.append(texte)
+    log.warning("Filtre des sujets interdits incomplet : %s", texte)
+
+
 @app.middleware("http")
 async def garde(request: Request, appel):
     chemin = request.url.path
@@ -385,9 +402,17 @@ async def garde(request: Request, appel):
     # /externe/… : chaque route contrôle le jeton commun elle-même (pas de session)
     elif chemin.startswith("/api/") and chemin not in PUBLIQUES and not ETAT["sessions"].connecte(request.cookies):
         return JSONResponse({"detail": "Connexion nécessaire."}, status_code=401)
-    reponse = await appel(request)
+    manques: list[str] = []
+    jeton_manques = _MANQUES.set(manques)       # 0.31.5 : ce que le filtre des sujets interdits n'a pas pu lire
+    try:
+        reponse = await appel(request)
+    finally:
+        _MANQUES.reset(jeton_manques)
     if chemin.startswith(("/api/", "/ha/", "/externe/")):
         reponse.headers["Cache-Control"] = "no-store"
+    if manques:
+        # en-tête plutôt que corps : toutes les routes qui filtrent le portent sans y toucher une à une (lu par api.js)
+        reponse.headers[ENTETE_FILTRE] = quote(" ; ".join(dict.fromkeys(manques))[:600])
     return reponse
 
 
@@ -1633,10 +1658,16 @@ def _garder_tirage(tirage: dict, propositions: list) -> None:
 
 
 def _interdits_de(p: dict | None = None, nom: str = "") -> list[str]:
-    """Les sujets interdits d'une fiche de Gazette, ou d'un nom cherché dans carnet (contact unique)."""
+    """Les sujets interdits d'une fiche de Gazette, ou d'un nom cherché dans carnet (contact unique).
+    0.31.5 : carnet injoignable sans fiche gardée, ou liste de carnet absente → avertissement (`_manque`)."""
     if p is not None:
-        f = _fiche_ia(p)
-        return FI.interdits(f["pepites"]) if f else []
+        ident = _personne_carnet(p)
+        if not ident and _liste_carnet_absente():
+            _manque("liste de carnet illisible : sujets interdits de la personne du numéro non vérifiés")
+        return _interdits_carnet(ident) if ident else []
+    if nom and _liste_carnet_absente():
+        _manque("liste de carnet illisible : sujets interdits des autres personnes du numéro non vérifiés")
+        return []
     trouves = {c.get("carnet_id") or id(c): c for c in ETAT["carnet"].chercher(nom)} if nom else {}
     if len(trouves) != 1:
         return []
@@ -1664,10 +1695,14 @@ def _interdits_du_numero(p: dict, ed: dict | None = None) -> list[str]:
     # 0.23.1 : proches des photos retrouvés par leur identifiant Immich (lié au contact dans carnet), pas par le
     # prénom affiché par Immich ; les anciennes photos sans identifiants gardés retombent sur le nom.
     lies = {str(c.get("immich_id")): c for c in ETAT["carnet"].personnes() if c.get("immich_id")}
+    if not lies and _liste_carnet_absente() and any((x.get("contexte") or {}).get("ids") for x in ed.get("photos") or []):
+        _manque("liste de carnet illisible : sujets interdits des proches vus sur les photos non vérifiés")
     moi = str((_contact(p) or {}).get("immich_id") or ed.get("immich_id") or "")
     faits: set[str] = {moi} if moi else set()
     for x in ed.get("photos") or []:
         ctx = x.get("contexte") or {}
+        if ctx.get("incomplet") and not x.get("retiree"):
+            ctx = _relire_contexte(x, moi)
         for iid in ctx.get("ids") or []:
             if iid in faits:
                 continue
@@ -1686,11 +1721,32 @@ def _interdits_du_numero(p: dict, ed: dict | None = None) -> list[str]:
 
 
 def _interdits_carnet(ident: str) -> list[str]:
-    """0.23.1 : les sujets interdits de la fiche de carnet `ident` (vide si carnet ne la donne pas)."""
+    """0.23.1 : les sujets interdits de la fiche de carnet `ident`. Personne inconnue de carnet (404) : aucun.
+    0.31.5 : carnet injoignable sans fiche gardée (503) ou jeton refusé (401) : aucun, mais avertissement."""
     try:
         return FI.interdits(ETAT["carnet"].fiche(ident, forcer=False)["pepites"])
-    except ErreurFiche:
+    except ErreurFiche as ex:
+        if ex.statut in (401, 503) and ETAT["carnet"].actif:
+            _manque(f"sujets interdits d'une personne du numéro non lus ({ex.message[:120]})")
         return []
+
+
+def _liste_carnet_absente() -> bool:
+    """0.31.5 : carnet réglé mais aucune liste (ni lue, ni gardée) : les noms et les proches ne se retrouvent pas."""
+    c = ETAT["carnet"]
+    return bool(c.actif) and not c.personnes()
+
+
+def _relire_contexte(x: dict, moi: str) -> dict:
+    """0.31.5 : photo dont Immich n'avait pas dit qui elle montre : relue maintenant ; toujours illisible → refus
+    (choix de Julien, 28/11/2026 : on ne publie pas une photo dont on ignore les personnes)."""
+    ctx = ETAT["immich"].contexte(str(x.get("id") or ""), moi)
+    if ctx.get("incomplet"):
+        raise HTTPException(503, "Immich ne dit pas qui est sur une photo du numéro : sujets interdits des proches "
+                                 "non vérifiables. Réessayer plus tard, vérifier la clé Immich (person.read, écran "
+                                 "Connexion) ou retirer la photo.")
+    x["contexte"] = ctx
+    return ctx
 
 
 def _filtrer(props: list, interdits: list[str]) -> list:

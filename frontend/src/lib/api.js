@@ -1,4 +1,7 @@
 // Appels à l'API de Gazette. Une réponse 401 renvoie à l'écran de connexion.
+// 0.31.5 : l'avertissement du filtre des sujets interdits (en-tête de réponse) est relevé ici pour toutes les routes.
+import { noterFiltre } from '$lib/avertissement.svelte.js'
+
 export class ErreurApi extends Error {
   constructor(message, statut) {
     super(message)
@@ -13,6 +16,7 @@ async function appel(methode, chemin, corps) {
     body: corps ? JSON.stringify(corps) : undefined,
     credentials: 'same-origin',
   })
+  noterFiltre(r)
   let donnees = null
   try { donnees = await r.json() } catch { /* réponse sans contenu */ }
   if (!r.ok) throw new ErreurApi(donnees?.detail || `Le serveur a répondu ${r.status}.`, r.status)

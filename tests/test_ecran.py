@@ -540,3 +540,24 @@ def test_livret_pas_prepare_sans_ecran_fige(navigateur, adresse, taille):
         assert erreurs == []
     finally:
         b.supprimer_personne(pid)
+
+
+@pytest.mark.parametrize("taille", TAILLES)
+def test_bandeau_filtre_incomplet_0315(navigateur, adresse, taille):
+    """0.31.5 : une réponse qui porte l'en-tête du filtre incomplet affiche le bandeau orange ; « fermer » le retire."""
+    from urllib.parse import quote
+    page, erreurs = ouvrir(navigateur, adresse, taille)
+    message = "sujets interdits d'une personne du numéro non lus (carnet injoignable (connexion refusée))"
+
+    def avec_entete(route):
+        r = route.fetch()
+        route.fulfill(response=r, headers={**r.headers, "x-gazette-filtre-incomplet": quote(message)})
+    page.route("**/api/livrets**", avec_entete)
+    page.reload()
+    bandeau = page.get_by_role("alert").filter(has_text="Filtre des sujets interdits incomplet")
+    bandeau.wait_for()
+    assert "carnet injoignable" in bandeau.inner_text()
+    sans_debordement(page)
+    bandeau.get_by_role("button", name="fermer").click()
+    assert page.get_by_role("alert").filter(has_text="Filtre des sujets interdits incomplet").count() == 0
+    assert erreurs == []

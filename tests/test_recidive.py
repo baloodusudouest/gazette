@@ -97,6 +97,11 @@ def _faux_immich(photos: dict, tags=True):
                                "nextPage": None}}
         if "/thumbnail" in chemin:
             return b"\xff\xd8\xff\xe0JPEG-" + chemin.encode()
+        # 0.31.5 : personnes et albums d'une photo, comme le vrai Immich (une erreur ici rend le contexte « incomplet »)
+        if methode == "GET" and chemin.startswith("/assets/"):
+            return {"id": chemin.rsplit("/", 1)[1], "people": []}
+        if chemin.startswith("/albums?assetId="):
+            return []
         raise AssertionError(chemin)
     lire.appels = appels
     return lire
