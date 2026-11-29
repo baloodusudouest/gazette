@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 0.31.7 — 29 novembre 2026 (titres Paperless courts : l'export de la nuit ne bloque plus)
+- **Constaté le 29/11/2026** (Julien, résultat de la tâche d'export) : l'export de la nuit de Paperless s'arrêtait depuis le 28/11 sur `OSError: [Errno 36] File name too long` — vignette du numéro Eurovision renvoyé, 152 octets, alors que le dossier partagé chiffré du Synology (Contacts) limite un nom à ~143 octets.
+- **Titres bornés à 100 octets UTF-8** (`TITRE_PAPERLESS_OCTETS`, `borner_titre`) pour la Gazette, La Récidive et Good Evening Europe! : la base est coupée au mot avec « … » ; le suffixe d'un renvoi « (renvoi du JJ/MM/AAAA) » (ou la clé en cas d'homonyme) est toujours gardé entier, il rend le titre unique — le client Paperless du socle retrouve un document par son titre.
+- **Good Evening Europe!** : le numéro (« 2026 · Eurovision · Finale ») ne redit plus le nom de la soirée ; gardé seulement pour une soirée sans nom.
+- Les numéros déjà rangés gardent leur titre (le compte « gazette » n'a pas le droit de modifier un document) : à raccourcir à la main dans Paperless si besoin.
+- Tests : `tests/test_titres_paperless_0317.py` (6). 266 tests serveur verts. **Jamais essayé sur la vraie installation.**
+
 ## 0.31.6 — 28 novembre 2026 (plus d'erreur avalée, client Paperless du socle 0.12.3)
 - **Plus d'erreur avalée en silence** (revue du 28/11/2026) : albums et membres d'albums d'Immich illisibles, note d'erreur de préparation impossible → une ligne de journal ; le comportement ne change pas.
 - `app/paperless.py` du socle 0.12.3 (signé) : rappels en échec journalisés ; `modifier` et `completer` disponibles (inutilisés ici). `tests/faux_paperless.py` du socle.

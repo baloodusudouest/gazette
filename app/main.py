@@ -2446,6 +2446,33 @@ def etiquette_personne(p: dict) -> str:
     return f"{nom} ({annee})" if homonymes and annee.isdigit() else nom
 
 
+# 0.31.7 : le titre devient le nom des fichiers de Paperless (originaux, vignettes de l'export), rangés dans le dossier
+# partagé CHIFFRÉ du Synology, où un nom ne dépasse pas ~143 octets (eCryptfs). L'export de la nuit ajoute « AAAA-MM-JJ »
+# devant et « -thumbnail.webp » derrière (26 octets) : le titre est borné à 100 octets UTF-8 (tirets longs = 3 octets).
+TITRE_PAPERLESS_OCTETS = 100
+
+
+def borner_titre(base: str, suffixe: str = "", maxi: int = TITRE_PAPERLESS_OCTETS) -> str:
+    """Titre complet (base + suffixe) d'au plus `maxi` octets UTF-8 : la base est coupée (au dernier espace si possible,
+    terminée par « … ») ; le suffixe (renvoi, clé) est toujours gardé entier, il rend le titre unique."""
+    if len((base + suffixe).encode("utf-8")) <= maxi:
+        return base + suffixe
+    reste = maxi - len(suffixe.encode("utf-8")) - len("…".encode("utf-8"))
+    coupe = base.encode("utf-8")[:max(0, reste)].decode("utf-8", "ignore")
+    if base[len(coupe):len(coupe) + 1] not in ("", " ") and " " in coupe:
+        coupe = coupe[:coupe.rfind(" ")]           # coupé au milieu d'un mot : on revient au mot entier
+    coupe = coupe.rstrip(" —-·,")
+    return f"{coupe}…{suffixe}"
+
+
+def _titre_euro_paperless(r_: dict, le: str) -> str:
+    """0.31.7 : sans le numéro (« 2026 · Eurovision · Finale ») qui redisait le nom de la soirée ; gardé seulement si la
+    soirée n'a pas de nom propre."""
+    if r_["nom"] and r_["nom"] != "Soirée":
+        return f"{_titre_euro()} — {r_['nom']} — {_date_fr(le)}"
+    return f"{_titre_euro()} — {r_['numero']} — {_date_fr(le)}"
+
+
 def _paperless_element(journal_: str, ident: int) -> dict | None:
     """Ce qui part dans Paperless pour un numéro approuvé (None : essai ou introuvable)."""
     base: Base = ETAT["base"]
@@ -2457,7 +2484,7 @@ def _paperless_element(journal_: str, ident: int) -> dict | None:
         sej = base.sejours_de(ident)
         le = sej[0]["du"] if sej else (lv.get("approuve_le") or maintenant())[:10]
         return {"cle": f"gazette-{ident}", "source": f"gazette:{ident}", "date": le,
-                "titre": f"Gazette — {p['nom']} — {_date_fr(le)}", "etiquettes": [ETIQUETTE_JOURNAL["gazette"], etiquette_personne(p)],
+                "titre": borner_titre(f"Gazette — {p['nom']} — {_date_fr(le)}"), "etiquettes": [ETIQUETTE_JOURNAL["gazette"], etiquette_personne(p)],
                 "nom_fichier": f"gazette-{ident}.pdf"}
     if journal_ == "recidive":
         ed = base.recidive(ident)
@@ -2466,7 +2493,7 @@ def _paperless_element(journal_: str, ident: int) -> dict | None:
         p = base.personne(ed["personne_id"]) or {"nom": "?"}
         num = ed.get("numero_main") or ed["numero"]
         return {"cle": f"recidive-{ident}", "source": f"recidive:{ident}", "date": ed["sejour_du"],
-                "titre": f"La Récidive n° {num} — {p['nom']} — séjour du {_date_fr(ed['sejour_du'])}",
+                "titre": borner_titre(f"La Récidive n° {num} — {p['nom']} — séjour du {_date_fr(ed['sejour_du'])}"),
                 "etiquettes": [ETIQUETTE_JOURNAL["recidive"], etiquette_personne(p)], "nom_fichier": f"la-recidive-{ident}.pdf"}
     if journal_ == "eurovision":
         n = next((x for x in base.eurovisions() if x["id"] == ident), None)
@@ -2475,7 +2502,7 @@ def _paperless_element(journal_: str, ident: int) -> dict | None:
         r_ = _resume_euro(n)
         le = r_["date"] or (n.get("approuve_le") or maintenant())[:10]
         return {"cle": f"eurovision-{ident}", "source": f"eurovision:{ident}", "date": le,
-                "titre": f"{_titre_euro()} — {r_['numero']} — {r_['nom']} — {_date_fr(le)}",
+                "titre": borner_titre(_titre_euro_paperless(r_, le)),
                 "etiquettes": [ETIQUETTE_JOURNAL["eurovision"], f"Eurovision — {r_['nom']}"],
                 "nom_fichier": f"good-evening-europe-{ident}.pdf"}
     return None
@@ -2508,12 +2535,12 @@ def mettre_en_file_paperless(journal_: str, ident: int, renvoi: bool = False) ->
     if renvoi:
         jour = date.today().strftime("%d/%m/%Y")
         e = {**e, "cle": f"{e['cle']}-renvoi-{datetime.now().strftime('%Y%m%d%H%M%S')}",
-             "titre": f"{e['titre']} (renvoi du {jour})"}
+             "titre": borner_titre(e["titre"], f" (renvoi du {jour})")}
     f: PL.FileEnvois = ETAT["paperless_file"]
     try:
         return f.ajouter(type_nom=PAPERLESS_TYPE, **e)
     except ValueError:                             # même titre qu'un autre numéro (homonymes, même jour)
-        return f.ajouter(type_nom=PAPERLESS_TYPE, **{**e, "titre": f"{e['titre']} ({e['cle']})"})
+        return f.ajouter(type_nom=PAPERLESS_TYPE, **{**e, "titre": borner_titre(e["titre"], f" ({e['cle']})")})
 
 
 def _etiqueter_ranges() -> int:

@@ -2,7 +2,14 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
-## État (28/11/2026) — 0.31.6 : erreurs d'albums Immich et de note de préparation journalisées ; `paperless.py` du socle 0.12.3. Jamais essayé sur la vraie installation.
+## État (29/11/2026) — 0.31.7 : titres envoyés à Paperless bornés à 100 octets (dossier chiffré du Synology, ~143 octets par nom) ; Eurovision sans numéro redit. Jamais essayé sur la vraie installation.
+
+## Changement (29/11/2026) — 0.31.7 : titres Paperless courts
+- `main.py`, section « 0.30 : Paperless » : `TITRE_PAPERLESS_OCTETS` (100), `borner_titre(base, suffixe)` (base coupée au mot + « … », suffixe gardé), `_titre_euro_paperless` ; appliqués dans `_paperless_element`, au renvoi et au titre de secours « (clé) » de `mettre_en_file_paperless`. `paperless.py` (socle) inchangé : la borne pourrait y monter pour Dîme (noté au coffre).
+- Pourquoi 100 : l'export de Paperless nomme `AAAA-MM-JJ <titre>-thumbnail.webp` (+26 octets) dans `coffre-paperless`, sur le volume chiffré (eCryptfs).
+- Tests : `tests/test_titres_paperless_0317.py`.
+
+## Avant : 28/11/2026 — 0.31.6 : erreurs d'albums Immich et de note de préparation journalisées ; `paperless.py` du socle 0.12.3.
 
 ## Changement (28/11/2026) — 0.31.5 : sujets interdits, plus de passage en silence
 - `main.py` : `_MANQUES` (ContextVar posée par `garde`, une liste par demande ; les routes synchrones la reçoivent par copie du contexte) et `_manque(texte)` ; en-tête `ENTETE_FILTRE` (`X-Gazette-Filtre-Incomplet`, texte encodé par `quote`) posé par `garde` si la liste n'est pas vide. `_interdits_carnet` : 401/503 avec carnet réglé → `_manque` ; 404 → rien. `_interdits_de(p)` : identifiant carnet absent et `_liste_carnet_absente()` → `_manque`. `_interdits_du_numero` : liste de carnet absente avec des photos à identifiants → `_manque` ; photo `contexte.incomplet` (et pas `retiree`) → `_relire_contexte` (Immich relu ; encore incomplet → `HTTPException(503)`).
