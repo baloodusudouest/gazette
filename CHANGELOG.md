@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 0.32.0 — 29 novembre 2026 (Paperless : numéros disparus vus et renvoyés)
+- **Constaté le 29/11/2026** (Julien, capture des Réglages) : après une corbeille vidée dans Paperless, tous les numéros restaient « rangé · n° … ».
+- Réglages › Paperless : **« Vérifier dans Paperless »** (chaque numéro rangé cherché par son numéro de document ; lecture seule). Les disparus sont marqués « disparu de Paperless » (pastille rouge, aussi dans Archives), sans bouton « Renvoyer ».
+- **« Renvoyer N numéro(s) »** (deux touchers) : seul le **numéro d'origine sans aucune copie vivante** repart, même titre — un document au même titre posé à la main est retrouvé et relié, sans double. Un **renvoi disparu** (souvent un double effacé exprès) et un original dont un renvoi est encore là sont **retirés de la liste**, jamais renvoyés. Rien d'automatique (choix de Julien du 29/11/2026).
+- Routes `POST /api/paperless/verifier`, `POST /api/paperless/disparus/renvoyer` ; `GET /api/paperless` : `disparu`, `a_renvoyer` ; `_etats_paperless` connaît « disparu ».
+- `app/paperless.py` = copie signée du socle 0.12.4.
+- Tests : `tests/test_disparus_032.py` (5). 271 tests serveur verts. **Jamais essayé sur la vraie installation.**
+
 ## 0.31.7 — 29 novembre 2026 (titres Paperless courts : l'export de la nuit ne bloque plus)
 - **Constaté le 29/11/2026** (Julien, résultat de la tâche d'export) : l'export de la nuit de Paperless s'arrêtait depuis le 28/11 sur `OSError: [Errno 36] File name too long` — vignette du numéro Eurovision renvoyé, 152 octets, alors que le dossier partagé chiffré du Synology (Contacts) limite un nom à ~143 octets.
 - **Titres bornés à 100 octets UTF-8** (`TITRE_PAPERLESS_OCTETS`, `borner_titre`) pour la Gazette, La Récidive et Good Evening Europe! : la base est coupée au mot avec « … » ; le suffixe d'un renvoi « (renvoi du JJ/MM/AAAA) » (ou la clé en cas d'homonyme) est toujours gardé entier, il rend le titre unique — le client Paperless du socle retrouve un document par son titre.

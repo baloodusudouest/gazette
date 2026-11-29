@@ -2,6 +2,13 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+## État (29/11/2026) — 0.32.0 : « Vérifier dans Paperless » et « Renvoyer les disparus » (socle 0.12.4). Jamais essayé sur la vraie installation.
+
+## Changement (29/11/2026) — 0.32.0 : numéros disparus de Paperless
+- `main.py`, juste après `_etats_paperless` : `_tri_disparus()` → (à renvoyer : originaux disparus sans copie vivante ; à retirer : renvois disparus et originaux dont une copie vit) ; `POST /api/paperless/verifier` (`FileEnvois.verifier_ranges`) ; `POST /api/paperless/disparus/renvoyer` (retirés → `abandon` avec une note ; à renvoyer → `remettre`, puis `_relancer_paperless`). `_etats_paperless` : « disparu ».
+- `Reglages.svelte` : bouton, bloc `data-bloc="disparus"`, ligne « disparu de Paperless » ; `Archives.svelte` : pastille « Disparu de Paperless ».
+- Tests : `tests/test_disparus_032.py`.
+
 ## État (29/11/2026) — 0.31.7 : titres envoyés à Paperless bornés à 100 octets (dossier chiffré du Synology, ~143 octets par nom) ; Eurovision sans numéro redit. Jamais essayé sur la vraie installation.
 
 ## Changement (29/11/2026) — 0.31.7 : titres Paperless courts

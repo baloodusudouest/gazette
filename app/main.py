@@ -2619,13 +2619,66 @@ def vers_paperless(journal_: str, ident: int) -> str:
 
 def _etats_paperless() -> dict[str, str]:
     """Clé de base (gazette-12…) → état le plus avancé (un renvoi compte pour le numéro)."""
-    rang = {"range": 3, "parti": 2, "attente": 2, "a_verifier": 1, "abandon": 0}
+    rang = {"range": 3, "parti": 2, "attente": 2, "a_verifier": 1, "disparu": 1, "abandon": 0}
     res: dict[str, str] = {}
     for e in ETAT["paperless_file"].elements() if "paperless_file" in ETAT else []:
         cle = e["cle"].split("-renvoi-")[0]
-        if cle not in res or rang.get(e["etat"], 0) > rang.get(res[cle], 0):
-            res[cle] = e["etat"]
+        etat = "disparu" if e["etat"] == "range" and e.get("disparu") else e["etat"]     # 0.32.0
+        if cle not in res or rang.get(etat, 0) > rang.get(res[cle], 0):
+            res[cle] = etat
     return res
+
+
+# 0.32.0 (socle 0.12.4) : un numéro supprimé dans Paperless restait « rangé » (constaté le 29/11/2026, corbeille vidée).
+# « Vérifier dans Paperless » marque les disparus ; « Renvoyer les disparus » remet en file le numéro d'origine
+# seulement s'il n'en reste aucune copie vivante (ni l'original ni un renvoi) ; un renvoi disparu (souvent un double
+# effacé exprès) est retiré de la liste, jamais renvoyé. Rien d'automatique.
+def _tri_disparus() -> tuple[list[dict], list[dict]]:
+    """(numéros à renvoyer, envois à retirer de la liste)."""
+    f: PL.FileEnvois = ETAT["paperless_file"]
+    elements = f.elements()
+    vivants = {e["cle"].split("-renvoi-")[0] for e in elements if e.get("etat") == "range" and not e.get("disparu")}
+    a_renvoyer, a_retirer = [], []
+    for e in f.disparus():
+        base_cle = e["cle"].split("-renvoi-")[0]
+        if "-renvoi-" not in e["cle"] and base_cle not in vivants:
+            a_renvoyer.append(e)
+            vivants.add(base_cle)
+        else:
+            a_retirer.append(e)
+    return a_renvoyer, a_retirer
+
+
+@app.post("/api/paperless/verifier")
+def paperless_verifier():
+    """« Vérifier dans Paperless » : chaque numéro rangé existe-t-il encore ? Lecture seule, rien n'est renvoyé."""
+    if not ETAT["paperless"].regle:
+        raise HTTPException(409, "Paperless pas relié (GAZETTE_PAPERLESS_JETON).")
+    bilan = ETAT["paperless_file"].verifier_ranges()
+    a_renvoyer, a_retirer = _tri_disparus()
+    return {**bilan, "a_renvoyer": len(a_renvoyer), "a_retirer": len(a_retirer)}
+
+
+@app.post("/api/paperless/disparus/renvoyer")
+def paperless_disparus_renvoyer():
+    """Numéros disparus sans copie vivante : remis en file (même titre ; un document au même titre, posé à la main,
+    est retrouvé et relié sans double). Les autres disparus sont retirés de la liste."""
+    exiger_ecriture("Paperless")
+    if not ETAT["paperless"].regle:
+        raise HTTPException(409, "Paperless pas relié (GAZETTE_PAPERLESS_JETON).")
+    f: PL.FileEnvois = ETAT["paperless_file"]
+    with _PAPERLESS_VERROU:
+        a_renvoyer, a_retirer = _tri_disparus()
+        for e in a_retirer:
+            f._modifier(e["cle"], etat="abandon", erreur="Supprimé dans Paperless (retiré de la liste le "
+                                                         f"{date.today().strftime('%d/%m/%Y')}).")
+        remis = sum(1 for e in a_renvoyer if f.remettre(e["cle"]))
+    if remis or a_retirer:
+        ETAT["base"].noter("paperless", None, f"Paperless : {remis} numéro(s) disparu(s) renvoyé(s), "
+                                              f"{len(a_retirer)} retiré(s) de la liste")
+    if remis:
+        _relancer_paperless()
+    return {"remis": remis, "retires": len(a_retirer)}
 
 
 SERVICES = maison.Services(APPLI)
@@ -2729,9 +2782,9 @@ def etat_paperless():
     anciens += sum(1 for n in ETAT["base"].eurovisions()
                    if n["etat"] == "approuve" and not n.get("essai") and f"eurovision-{n['id']}" not in deja)
     return {"relie": client.regle, "lecture_seule": ETAT["cfg"].lecture_seule, "resume": f.resume(),
-            "anciens": anciens,
+            "anciens": anciens, "a_renvoyer": len(_tri_disparus()[0]),
             "elements": [{**{k: e.get(k) for k in ("cle", "titre", "etat", "document_id", "erreur", "cree_le",
-                                                    "range_le", "essais")},
+                                                    "range_le", "essais", "disparu")},
                           # 0.31.3 : secondes avant le départ d'un envoi en file retenu (renvoi), 0 sinon
                           "part_dans": max(0, int((e.get("prochain_essai") or 0) - f.horloge()))
                           if e.get("etat") == "attente" else 0}

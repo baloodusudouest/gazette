@@ -34,7 +34,7 @@ from pathlib import Path
 
 log = logging.getLogger("maison.paperless")
 
-VERSION = "0.12.0"            # version du socle d'où vient ce fichier
+VERSION = "0.12.4"            # version du socle d'où vient ce fichier
 VERSION_API = 10              # relevée par la sonde du 21/11/2026 (Paperless-ngx 3.5.1)
 DELAI_S = 10.0                # délai d'une requête
 ATTENTE_RETROUVER_S = 120     # après un envoi : recherche du titre toutes les 10 s, 2 min au plus dans le même tour
@@ -256,6 +256,7 @@ class FileEnvois:
         self._verrou = threading.RLock()
         self.dernier_tour: str | None = None
         self.dernier_range: str | None = None
+        self.derniere_verification: str | None = None   # socle 0.12.4 : dernière « Vérifier dans Paperless »
 
     # ---------------------------------------------------------------- stockage
     def _lire(self) -> list[dict]:
@@ -298,7 +299,9 @@ class FileEnvois:
                 signaler = False
         return {"compte": compte, "en_attente": len(en_attente), "plus_ancien": vieux, "a_signaler": signaler,
                 "dernier_range": self.dernier_range or max((e.get("range_le") or "" for e in liste), default="") or None,
-                "dernier_tour": self.dernier_tour}
+                "dernier_tour": self.dernier_tour,
+                "disparus": sum(1 for e in liste if e.get("etat") == "range" and e.get("disparu")),
+                "derniere_verification": self.derniere_verification}
 
     # ---------------------------------------------------------------- écriture
     def ajouter(self, *, cle: str, source: str, titre: str, type_nom: str | None = None, etiquettes=None,
@@ -321,6 +324,54 @@ class FileEnvois:
 
     def abandonner(self, cle: str) -> None:
         self._modifier(cle, etat="abandon")
+
+    # ---------------------------------------------------------------- disparus (socle 0.12.4)
+    def verifier_ranges(self) -> dict:
+        """Chaque envoi « rangé » existe-t-il encore dans Paperless ? Un document absent (404 : supprimé, corbeille
+        vidée, ou plus visible par ce compte) est marqué `disparu`. Rien n'est renvoyé ici : c'est un geste à part
+        (`remettre`), jamais automatique — un document supprimé exprès ne doit pas revenir seul.
+        Rend {"verifies": n, "disparus": n, "erreurs": n}. Constaté le 29/11/2026 : corbeille vidée, les applis
+        disaient encore « rangé »."""
+        bilan = {"verifies": 0, "disparus": 0, "erreurs": 0}
+        if not self.client.regle:
+            return bilan
+        for e in self.elements():
+            if e.get("etat") != "range" or not e.get("document_id"):
+                continue
+            try:
+                self.client._appel("GET", f"/api/documents/{int(e['document_id'])}/?fields=id")
+                absent = False
+            except ErreurPaperless as exc:
+                if exc.code != 404:
+                    bilan["erreurs"] += 1
+                    log.warning("Paperless : vérification du n° %s en échec (%s)", e["document_id"], str(exc)[:120])
+                    continue
+                absent = True
+            except Exception as exc:                     # noqa: BLE001 — panne réseau : le prochain geste réessaie
+                bilan["erreurs"] += 1
+                log.warning("Paperless : vérification du n° %s en échec (%s : %s)", e["document_id"],
+                            type(exc).__name__, str(exc)[:120])
+                continue
+            bilan["verifies"] += 1
+            if absent:
+                bilan["disparus"] += 1
+            if bool(e.get("disparu")) != absent:
+                self._modifier(e["cle"], disparu=absent)
+        self.derniere_verification = maintenant()
+        return bilan
+
+    def disparus(self) -> list[dict]:
+        """Envois rangés que la dernière vérification n'a plus trouvés dans Paperless."""
+        return [e for e in self.elements() if e.get("etat") == "range" and e.get("disparu")]
+
+    def remettre(self, cle: str) -> dict | None:
+        """Un envoi disparu repart : même clé, même titre, même source. Le tour cherche d'abord le titre (document
+        restauré entre-temps : retrouvé, rien en double). None si l'envoi n'est pas un disparu."""
+        e = self.element(cle)
+        if not e or e.get("etat") != "range" or not e.get("disparu"):
+            return None
+        return self._modifier(cle, etat="attente", document_id=None, disparu=False, essais=0, erreur=None,
+                              parti_le=None, parti_t=None, range_le=None, prochain_essai=0)
 
     def reprendre(self, cle: str) -> None:
         """Après « à vérifier » : relance la RECHERCHE du titre (jamais un renvoi)."""
@@ -429,4 +480,4 @@ def declarer_service(services, client: Paperless, file: FileEnvois | None, *, li
                      reglage=reglage,
                      derniere_ecriture=(lambda: file.resume()["dernier_range"]) if file is not None else None)
     return services
-# empreinte: b2e49b3ffd1c2fe3
+# empreinte: 72c76b34e0b26de9

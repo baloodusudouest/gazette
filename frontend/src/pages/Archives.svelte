@@ -68,9 +68,9 @@
               <a class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground" href={`${a.pdf}?mode=impose`}><Download class="size-3.5" aria-hidden="true" />PDF à imprimer</a>
               <a class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground" href={`${a.pdf}?mode=lecture`}><Download class="size-3.5" aria-hidden="true" />PDF lecture</a>
               {#if paperlessRelie}
-                <span class="ml-auto inline-flex items-center gap-1.5 {a.paperless === 'range' ? 'text-valide' : a.paperless === 'a_verifier' ? 'text-destructive' : 'text-muted-foreground'}">
-                  <span class="inline-block size-2 rounded-full {a.paperless === 'range' ? 'bg-valide' : a.paperless === 'a_verifier' ? 'bg-destructive' : a.paperless ? 'bg-muted-foreground' : 'border border-muted-foreground'}" aria-hidden="true"></span>
-                  {a.paperless === 'range' ? 'Rangé dans Paperless' : a.paperless === 'a_verifier' ? 'Paperless : à vérifier' : a.paperless ? 'En file pour Paperless' : 'Pas dans Paperless'}
+                <span class="ml-auto inline-flex items-center gap-1.5 {a.paperless === 'range' ? 'text-valide' : a.paperless === 'a_verifier' || a.paperless === 'disparu' ? 'text-destructive' : 'text-muted-foreground'}">
+                  <span class="inline-block size-2 rounded-full {a.paperless === 'range' ? 'bg-valide' : a.paperless === 'a_verifier' || a.paperless === 'disparu' ? 'bg-destructive' : a.paperless ? 'bg-muted-foreground' : 'border border-muted-foreground'}" aria-hidden="true"></span>
+                  {a.paperless === 'range' ? 'Rangé dans Paperless' : a.paperless === 'a_verifier' ? 'Paperless : à vérifier' : a.paperless === 'disparu' ? 'Disparu de Paperless' : a.paperless ? 'En file pour Paperless' : 'Pas dans Paperless'}
                 </span>
               {/if}
             </span>

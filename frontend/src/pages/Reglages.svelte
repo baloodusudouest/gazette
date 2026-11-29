@@ -43,6 +43,28 @@
       await lirePaperless()
     } catch (err) { pl.message = err.message } finally { pl.encours = false }
   }
+  // 0.32.0 (socle 0.12.4) : numéros supprimés dans Paperless : vérifier, puis renvoyer en deux touchers ; jamais seul
+  let renvoiDisparus = $state(false)
+  async function verifierPaperless() {
+    pl.encours = true; pl.message = ''
+    try {
+      const r2 = await api.post('/api/paperless/verifier', {})
+      pl.message = r2.disparus
+        ? `${r2.disparus} numéro(s) sur ${r2.verifies} n'existent plus dans Paperless : ${r2.a_renvoyer} à renvoyer, ${r2.a_retirer} sans objet (un double effacé, ou une autre copie est encore là).`
+        : `Les ${r2.verifies} numéros rangés sont bien dans Paperless.`
+      if (r2.erreurs) pl.message += ` ${r2.erreurs} pas vérifié(s) : Paperless n'a pas répondu.`
+      await lirePaperless()
+    } catch (err) { pl.message = err.message } finally { pl.encours = false }
+  }
+  async function renvoyerDisparus() {
+    if (!renvoiDisparus) { renvoiDisparus = true; setTimeout(() => { renvoiDisparus = false }, 5000); return }
+    renvoiDisparus = false; pl.encours = true; pl.message = ''
+    try {
+      const r2 = await api.post('/api/paperless/disparus/renvoyer', {})
+      pl.message = `${r2.remis} numéro(s) remis en file, ${r2.retires} retiré(s) de la liste.`
+      await lirePaperless()
+    } catch (err) { pl.message = err.message } finally { pl.encours = false }
+  }
   // 0.31.2 : « Renvoyer » crée un second document : on le confirme (deuxième toucher), et un seul geste à la fois
   let aConfirmer = $state('')
   let geste = $state('')
@@ -412,20 +434,28 @@
         <Button variant="outline" disabled={pl.encours || !pl.etat.anciens || pl.etat.lecture_seule} onclick={envoyerAnciens}>
           {pl.encours ? 'Mise en file…' : 'Envoyer les numéros déjà approuvés'}</Button>
         <span class="text-sm text-muted-foreground">{pl.etat.anciens ? `${pl.etat.anciens} numéro(s) pas encore dans Paperless` : 'Tous les numéros approuvés sont en file ou rangés.'}</span>
+        <Button size="sm" variant="ghost" disabled={pl.encours} onclick={verifierPaperless}>Vérifier dans Paperless</Button>
       </div>
+      {#if pl.etat.resume.disparus && !pl.etat.lecture_seule}
+        <div class="mt-3 flex flex-wrap items-center gap-3 text-sm" data-bloc="disparus">
+          <span class="text-destructive">{pl.etat.resume.disparus} numéro(s) rangé(s) n'existent plus dans Paperless{pl.etat.a_renvoyer ? ` : ${pl.etat.a_renvoyer} à renvoyer (aucune autre copie)` : ''}. Videz d'abord la corbeille de Paperless.</span>
+          <Button size="sm" variant="outline" disabled={pl.encours} onclick={renvoyerDisparus}>
+            {renvoiDisparus ? 'Confirmer ?' : pl.etat.a_renvoyer ? `Renvoyer ${pl.etat.a_renvoyer} numéro(s)` : 'Nettoyer la liste'}</Button>
+        </div>
+      {/if}
       {#if pl.etat.resume.en_attente}<p class="mt-2 text-sm text-muted-foreground">{pl.etat.resume.en_attente} envoi(s) en cours{pl.etat.resume.a_signaler ? ', dont un depuis plus de 24 h' : ''}.</p>{/if}
       {#if pl.etat.elements.length}
         <ul class="mt-3 grid gap-1.5 text-sm" aria-label="Numéros envoyés à Paperless">
           {#each pl.etat.elements.slice(0, 12) as e (e.cle)}
             <li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-background px-3 py-2">
-              <span class="inline-block size-2 shrink-0 rounded-full {e.etat === 'range' ? 'bg-valide' : e.etat === 'a_verifier' ? 'bg-destructive' : 'bg-muted-foreground'}" aria-hidden="true"></span>
+              <span class="inline-block size-2 shrink-0 rounded-full {e.etat === 'range' && e.disparu ? 'bg-destructive' : e.etat === 'range' ? 'bg-valide' : e.etat === 'a_verifier' ? 'bg-destructive' : 'bg-muted-foreground'}" aria-hidden="true"></span>
               <span class="min-w-0 flex-1 break-words">{e.titre}</span>
-              <span class="text-xs text-muted-foreground">{ETATS_PL[e.etat] ?? e.etat}{e.etat === 'attente' && e.part_dans ? ` · ${depart(e.part_dans)}` : ''}{e.document_id ? ` · n° ${e.document_id}` : ''}</span>
+              <span class="text-xs text-muted-foreground">{e.etat === 'range' && e.disparu ? 'disparu de Paperless' : ETATS_PL[e.etat] ?? e.etat}{e.etat === 'attente' && e.part_dans ? ` · ${depart(e.part_dans)}` : ''}{e.document_id ? ` · n° ${e.document_id}` : ''}</span>
               {#if e.etat === 'attente'}
                 <Button size="sm" variant="ghost" disabled={!!geste} onclick={() => gestePaperless(e, 'annuler')}>Annuler</Button>
               {:else if e.etat === 'a_verifier'}
                 <Button size="sm" variant="outline" onclick={() => gestePaperless(e, 'rechercher')}>Chercher à nouveau</Button>
-              {:else if e.etat === 'range' && !e.cle.includes('-renvoi-')}
+              {:else if e.etat === 'range' && !e.disparu && !e.cle.includes('-renvoi-')}
                 <Button size="sm" variant={aConfirmer === e.cle ? 'outline' : 'ghost'} disabled={!!geste}
                         onclick={() => gestePaperless(e, 'renvoyer')}>{aConfirmer === e.cle ? 'Créer un second document ?' : 'Renvoyer'}</Button>
               {/if}
