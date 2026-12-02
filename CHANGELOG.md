@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.32.1 — 2 décembre 2026 (Good Evening Europe! : « En tête » en tableau)
+- **Demandé le 02/12/2026** (Julien, capture de la page 2) : le bloc « En tête » sous les podiums se lisait mal — « Public » tombait sous le podium de droite.
+- Page 2 : **vrai tableau** — en-têtes **En tête · Jury · Public**, lignes **Chez nous** et **En Europe**, trait sous l'en-tête et entre les lignes. Sans jury, seule la colonne Public reste (inchangé).
+- Tests : `test_eurovision.py::test_en_tete_en_tableau_0321`. **Jamais essayé sur la vraie installation** (les numéros déjà préparés se refont à la relecture).
+
 ## 0.32.0 — 29 novembre 2026 (Paperless : numéros disparus vus et renvoyés)
 - **Constaté le 29/11/2026** (Julien, capture des Réglages) : après une corbeille vidée dans Paperless, tous les numéros restaient « rangé · n° … ».
 - Réglages › Paperless : **« Vérifier dans Paperless »** (chaque numéro rangé cherché par son numéro de document ; lecture seule). Les disparus sont marqués « disparu de Paperless » (pastille rouge, aussi dans Archives), sans bouton « Renvoyer ».

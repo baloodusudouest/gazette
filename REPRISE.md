@@ -2,7 +2,13 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
-## État (29/11/2026) — 0.32.0 : « Vérifier dans Paperless » et « Renvoyer les disparus » (socle 0.12.4). Jamais essayé sur la vraie installation.
+## État (02/12/2026) — 0.32.1 : page 2 de Good Evening Europe!, « En tête » en tableau. Jamais essayé sur la vraie installation.
+
+## Changement (02/12/2026) — 0.32.1 : « En tête » en tableau
+- `rendu_eurovision.f_page2` : bloc `data-bloc="votes"` devenu `<table class="votes">` (thead : En tête / Jury / Public ; tbody : Chez nous, En Europe) ; CSS `.votes` refaite (largeur fixe, première colonne 28 %, traits).
+- Tests : `test_eurovision.py::test_en_tete_en_tableau_0321`.
+
+## Avant : 29/11/2026 — 0.32.0 : « Vérifier dans Paperless » et « Renvoyer les disparus » (socle 0.12.4). Jamais essayé sur la vraie installation.
 
 ## Changement (29/11/2026) — 0.32.0 : numéros disparus de Paperless
 - `main.py`, juste après `_etats_paperless` : `_tri_disparus()` → (à renvoyer : originaux disparus sans copie vivante ; à retirer : renvois disparus et originaux dont une copie vit) ; `POST /api/paperless/verifier` (`FileEnvois.verifier_ranges`) ; `POST /api/paperless/disparus/renvoyer` (retirés → `abandon` avec une note ; à renvoyer → `remettre`, puis `_relancer_paperless`). `_etats_paperless` : « disparu ».

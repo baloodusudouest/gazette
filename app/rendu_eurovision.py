@@ -77,9 +77,13 @@ h2.gros{font-family:'Anton',sans-serif;font-weight:400;font-size:calc(var(--t,42
 .chif div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .chif b{font-family:'Anton',sans-serif;font-weight:400;font-size:28px;line-height:1;color:var(--a);overflow-wrap:anywhere}
 .chif span{font-size:12px;line-height:1.3}
-.votes{display:grid;gap:4px 10px;font-size:13px;align-items:baseline}
-.votes .e{font-family:'Oswald',sans-serif;font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--a)}
-.votes b{font-weight:600}
+.votes{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+.votes th,.votes td{text-align:left;padding:4px 8px 4px 0;vertical-align:baseline;overflow-wrap:anywhere}
+.votes thead th{font-family:'Oswald',sans-serif;font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--a);border-bottom:2px solid var(--n)}
+.votes thead th:first-child{color:var(--n);width:28%}
+.votes tbody th{font-weight:400}
+.votes tbody tr+tr th,.votes tbody tr+tr td{border-top:1px solid #CFD1DC}
+.votes td{font-weight:600}
 .liste{display:flex;flex-direction:column;gap:6px;min-width:0}
 .liste .t{display:flex;align-items:baseline;justify-content:space-between;border-bottom:2px solid var(--n);padding-bottom:4px}
 .liste .t b{font-family:'Anton',sans-serif;font-weight:400;font-size:25px;text-transform:uppercase;line-height:1}
@@ -304,11 +308,12 @@ def f_page2(g: dict) -> str:
     colonnes = (["jury"] if jury else []) + ["public"]
     votes = ""
     if any((c.get("officiel") or {}).get("rang_public") for c in ch.values()):
-        entetes = "".join(f'<span class="e">{"Jury" if k == "jury" else "Public"}</span>' for k in colonnes)
-        nous = "".join(f'<b>{e(_gagnant(g, lambda c, k=k: (c.get("maison") or {}).get(k, {}).get("rang")))}</b>' for k in colonnes)
-        eux = "".join(f'<b>{e(_gagnant(g, lambda c, k=k: (c.get("officiel") or {}).get("rang_" + k)))}</b>' for k in colonnes)
-        votes = (f'<div class="votes" data-bloc="votes" style="grid-template-columns:auto repeat({len(colonnes)},minmax(0,1fr))">'
-                 f'<span class="e" style="color:inherit">En tête</span>{entetes}<span>Chez nous</span>{nous}<span>En Europe</span>{eux}</div>')
+        entetes = "".join(f'<th scope="col">{"Jury" if k == "jury" else "Public"}</th>' for k in colonnes)
+        nous = "".join(f'<td>{e(_gagnant(g, lambda c, k=k: (c.get("maison") or {}).get(k, {}).get("rang")))}</td>' for k in colonnes)
+        eux = "".join(f'<td>{e(_gagnant(g, lambda c, k=k: (c.get("officiel") or {}).get("rang_" + k)))}</td>' for k in colonnes)
+        # 0.32.1 : un vrai tableau (lignes Chez nous / En Europe, colonnes Jury / Public).
+        votes = (f'<table class="votes" data-bloc="votes"><thead><tr><th scope="col">En tête</th>{entetes}</tr></thead>'
+                 f'<tbody><tr><th scope="row">Chez nous</th>{nous}</tr><tr><th scope="row">En Europe</th>{eux}</tr></tbody></table>')
     return f"""<section class="page" data-page="2">
 {_tete(g, 2)}
 <div class="int">
