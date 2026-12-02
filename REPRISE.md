@@ -2,7 +2,12 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
-## État (02/12/2026) — 0.32.1 : page 2 de Good Evening Europe!, « En tête » en tableau. Jamais essayé sur la vraie installation.
+## État (02/12/2026) — 0.32.2 : « En tête » transposé (colonnes Chez nous / En Europe, lignes Jury / Public). Jamais essayé sur la vraie installation.
+
+## Changement (02/12/2026) — 0.32.2 : tableau transposé
+- `rendu_eurovision.f_page2` : `lignes` (une `<tr>` par vote de `colonnes`), en-tête `En tête · Chez nous (classe rose) · En Europe` ; CSS : en-têtes bleu nuit, `.votes thead th.rose` en rose.
+
+## Avant : 02/12/2026 — 0.32.1 : page 2 de Good Evening Europe!, « En tête » en tableau. Jamais essayé sur la vraie installation.
 
 ## Changement (02/12/2026) — 0.32.1 : « En tête » en tableau
 - `rendu_eurovision.f_page2` : bloc `data-bloc="votes"` devenu `<table class="votes">` (thead : En tête / Jury / Public ; tbody : Chez nous, En Europe) ; CSS `.votes` refaite (largeur fixe, première colonne 28 %, traits).

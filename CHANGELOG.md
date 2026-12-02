@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.32.2 — 2 décembre 2026 (Good Evening Europe! : « En tête » dans le sens des podiums)
+- **Demandé le 02/12/2026** (Julien) : le tableau suit les deux podiums — colonnes **Chez nous** (en rose) et **En Europe**, lignes **Jury** et **Public**. Sans jury, seule la ligne Public reste.
+- Test `test_en_tete_en_tableau_0321` mis à jour. 272 tests serveur verts. **Jamais essayé sur la vraie installation.**
+
 ## 0.32.1 — 2 décembre 2026 (Good Evening Europe! : « En tête » en tableau)
 - **Demandé le 02/12/2026** (Julien, capture de la page 2) : le bloc « En tête » sous les podiums se lisait mal — « Public » tombait sous le podium de droite.
 - Page 2 : **vrai tableau** — en-têtes **En tête · Jury · Public**, lignes **Chez nous** et **En Europe**, trait sous l'en-tête et entre les lignes. Sans jury, seule la colonne Public reste (inchangé).

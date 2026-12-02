@@ -307,11 +307,11 @@ def test_rendu_charge_sans_debordement(demi):
 
 
 def test_en_tete_en_tableau_0321():
-    """0.32.1 : « En tête » est un tableau — lignes Chez nous / En Europe, colonnes Jury / Public."""
+    """0.32.2 : « En tête » en tableau — colonnes Chez nous / En Europe (comme les podiums), lignes Jury / Public."""
     j = D.habiller(D.exemple(), 1)
     doc = _rendre(j)
     i = doc.index('<table class="votes"')
     t = doc[i:doc.index("</table>", i)]
-    assert '<th scope="col">En tête</th><th scope="col">Jury</th><th scope="col">Public</th>' in t
-    assert '<th scope="row">Chez nous</th>' in t and '<th scope="row">En Europe</th>' in t
+    assert '<th scope="col">En tête</th><th scope="col" class="rose">Chez nous</th><th scope="col">En Europe</th>' in t
+    assert '<th scope="row">Jury</th>' in t and '<th scope="row">Public</th>' in t
     assert t.count("<td>") == 4

@@ -79,7 +79,8 @@ h2.gros{font-family:'Anton',sans-serif;font-weight:400;font-size:calc(var(--t,42
 .chif span{font-size:12px;line-height:1.3}
 .votes{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
 .votes th,.votes td{text-align:left;padding:4px 8px 4px 0;vertical-align:baseline;overflow-wrap:anywhere}
-.votes thead th{font-family:'Oswald',sans-serif;font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--a);border-bottom:2px solid var(--n)}
+.votes thead th{font-family:'Oswald',sans-serif;font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--n);border-bottom:2px solid var(--n)}
+.votes thead th.rose{color:var(--a)}
 .votes thead th:first-child{color:var(--n);width:28%}
 .votes tbody th{font-weight:400}
 .votes tbody tr+tr th,.votes tbody tr+tr td{border-top:1px solid #CFD1DC}
@@ -308,12 +309,14 @@ def f_page2(g: dict) -> str:
     colonnes = (["jury"] if jury else []) + ["public"]
     votes = ""
     if any((c.get("officiel") or {}).get("rang_public") for c in ch.values()):
-        entetes = "".join(f'<th scope="col">{"Jury" if k == "jury" else "Public"}</th>' for k in colonnes)
-        nous = "".join(f'<td>{e(_gagnant(g, lambda c, k=k: (c.get("maison") or {}).get(k, {}).get("rang")))}</td>' for k in colonnes)
-        eux = "".join(f'<td>{e(_gagnant(g, lambda c, k=k: (c.get("officiel") or {}).get("rang_" + k)))}</td>' for k in colonnes)
-        # 0.32.1 : un vrai tableau (lignes Chez nous / En Europe, colonnes Jury / Public).
-        votes = (f'<table class="votes" data-bloc="votes"><thead><tr><th scope="col">En tête</th>{entetes}</tr></thead>'
-                 f'<tbody><tr><th scope="row">Chez nous</th>{nous}</tr><tr><th scope="row">En Europe</th>{eux}</tr></tbody></table>')
+        # 0.32.2 : colonnes Chez nous / En Europe (comme les deux podiums), une ligne par vote (Jury, Public).
+        lignes = "".join(
+            f'<tr><th scope="row">{"Jury" if k == "jury" else "Public"}</th>'
+            f'<td>{e(_gagnant(g, lambda c, k=k: (c.get("maison") or {}).get(k, {}).get("rang")))}</td>'
+            f'<td>{e(_gagnant(g, lambda c, k=k: (c.get("officiel") or {}).get("rang_" + k)))}</td></tr>' for k in colonnes)
+        votes = (f'<table class="votes" data-bloc="votes"><thead><tr><th scope="col">En tête</th>'
+                 f'<th scope="col" class="rose">Chez nous</th><th scope="col">En Europe</th></tr></thead>'
+                 f'<tbody>{lignes}</tbody></table>')
     return f"""<section class="page" data-page="2">
 {_tete(g, 2)}
 <div class="int">
