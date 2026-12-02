@@ -116,7 +116,7 @@ def test_finale_brouillon_relecture_apercu(monter):
     assert "Good Evening <span class=\"ac\">Europe!</span>" in html and "N° 2027 · Eurovision · Finale" in html
     assert "Barnabé avait tout vu venir" in html and "<b>4 places</b>" in html
     assert "Le salon contre l'Europe" in html and "Les jumeaux <span class=\"ac\">de vote</span>" in html
-    assert ">Jury<" in html and "Entendu dans le salon" in html and "Sélection" not in html     # aucune mention d'IA
+    assert ">Jury</span>" in html and "Entendu dans le salon" in html and "Sélection" not in html     # aucune mention d'IA
     assert html.count("data:image/png;base64,") >= 3 and "data:image/jpeg;base64," in html      # images figées + Immich
     assert c.get(f"/api/eurovisions/{eid}/image/logo").content == D.PNG
     assert c.get(f"/api/eurovisions/{eid}/photo/40000000-0000").content.startswith(b"\xff\xd8")
@@ -307,11 +307,11 @@ def test_rendu_charge_sans_debordement(demi):
 
 
 def test_en_tete_en_tableau_0321():
-    """0.32.2 : « En tête » en tableau — colonnes Chez nous / En Europe (comme les podiums), lignes Jury / Public."""
+    """0.32.3 : « En tête » sur la grille des podiums — Chez nous / En Europe sous chaque n° 1, lignes Jury / Public."""
     j = D.habiller(D.exemple(), 1)
     doc = _rendre(j)
-    i = doc.index('<table class="votes"')
-    t = doc[i:doc.index("</table>", i)]
-    assert '<th scope="col">En tête</th><th scope="col" class="rose">Chez nous</th><th scope="col">En Europe</th>' in t
-    assert '<th scope="row">Jury</th>' in t and '<th scope="row">Public</th>' in t
-    assert t.count("<td>") == 4
+    i = doc.index('<div class="votes"')
+    t = doc[i:doc.index('<div class="verdict"', i)]
+    assert '<span class="l">En tête</span><span class="g rose">Chez nous</span><span class="d">En Europe</span>' in t
+    assert '<span class="l">Jury</span>' in t and '<span class="l">Public</span>' in t
+    assert t.count('<b class="g">') == 2 and t.count('<b class="d">') == 2

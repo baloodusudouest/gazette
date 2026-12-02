@@ -2,7 +2,12 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
-## État (02/12/2026) — 0.32.2 : « En tête » transposé (colonnes Chez nous / En Europe, lignes Jury / Public). Jamais essayé sur la vraie installation.
+## État (02/12/2026) — 0.32.3 : « En tête » aligné sur les n° 1 des deux podiums. Jamais essayé sur la vraie installation.
+
+## Changement (02/12/2026) — 0.32.3 : grille des podiums
+- `rendu_eurovision.f_page2` : `div.votes` > `div.r` (en-tête `.t`) ; grille `repeat(3,1fr) 8px repeat(3,1fr)`, `gap 4px` (= 3 marches de 4 px de chaque podium + 16 px de `.deux`) : libellé colonne 1, Chez nous colonne 2 (`.g`), En Europe colonne 6 (`.d`). Si l'espacement de `.podium` ou `.deux` change, changer cette grille aussi.
+
+## Avant : 02/12/2026 — 0.32.2 : « En tête » transposé (colonnes Chez nous / En Europe, lignes Jury / Public). Jamais essayé sur la vraie installation.
 
 ## Changement (02/12/2026) — 0.32.2 : tableau transposé
 - `rendu_eurovision.f_page2` : `lignes` (une `<tr>` par vote de `colonnes`), en-tête `En tête · Chez nous (classe rose) · En Europe` ; CSS : en-têtes bleu nuit, `.votes thead th.rose` en rose.
