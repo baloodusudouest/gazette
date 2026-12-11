@@ -2337,11 +2337,21 @@ def _essai_ha():
     return True, f"Dernier séjour reçu le {dernier[:16].replace('T', ' à ')}."
 
 
+def _essai_registre():
+    """0.33 : Gazette n'appelle pas Registre ; l'essai lit la dernière annonce reçue."""
+    dernier = ETAT["base"].reglage("registre_dernier_appel")
+    if not dernier:
+        return False, "Rien reçu de Registre pour l'instant."
+    return True, f"Dernière annonce de Registre le {dernier[:16].replace('T', ' à ')}."
+
+
 def _guide_ha():
     b: Base = ETAT["base"]
     dernier, corps = b.reglage("ha_dernier_appel"), b.reglage("ha_dernier_resume")
     return {"reglages": [
-        {"nom": "Porte /ha/sejour", "valeur": "ouverte (GAZETTE_JETON_HA)" if ETAT["cfg"].jeton_ha else "fermée (jeton absent)"},
+        {"nom": "Porte /ha/sejour", "valeur": ("fermée : les séjours viennent de Registre (GAZETTE_PORTE_HA_SEJOURS=oui "
+                                               "pour revenir en arrière)") if not ETAT["cfg"].porte_ha_sejours
+                                              else "ouverte (GAZETTE_JETON_HA)" if ETAT["cfg"].jeton_ha else "fermée (jeton absent)"},
         {"nom": "Dernier séjour reçu", "valeur": dernier[:16].replace("T", " à ") if dernier else "rien reçu"},
         *([{"nom": "Dernier appel", "valeur": corps}] if corps else []),
     ]}
@@ -2701,8 +2711,15 @@ SERVICES.ajouter(
     essai=_essai_source("larousse"), guide=_guide_source("larousse"))
 SERVICES.ajouter(
     "home-assistant", "Home Assistant",
-    lit="reçoit les séjours sur /ha/sejour (jeton GAZETTE_JETON_HA) ; HA lit /ha/etat", ecrit="Rien.",
+    lit="HA lit /ha/etat ; les séjours viennent de Registre depuis la 0.33 (/ha/sejour fermée, sauf "
+        "GAZETTE_PORTE_HA_SEJOURS=oui)", ecrit="Rien.",
     regle=lambda: bool(ETAT["cfg"].jeton_ha), reglage="GAZETTE_JETON_HA", essai=_essai_ha, guide=_guide_ha)
+SERVICES.ajouter(
+    "registre", "Registre", genre="maison", cible="registre",
+    lit="0.33 : chaque séjour annoncé par Registre (un lit : chambre, dates, invités avec leur identifiant carnet, état ; "
+        "PUT /registre/sejours/{id}, jeton commun MAISON_JETON), avec accusé de réception",
+    ecrit="Rien ; Registre vient lire l'état du journal de chaque invité et le PDF approuvé, qu'il relaie aux hôtes",
+    regle=lambda: bool(maison.jetons()), reglage="MAISON_JETON", essai=_essai_registre)
 SERVICES.ajouter(
     "carnet", "Carnet", genre="maison", cible="carnet",
     lit="noms et dates de naissance sur /gazette/personnes (jeton commun MAISON_JETON) : fiche créée seule pour un invité "
@@ -3002,7 +3019,12 @@ def restaurer(corps: dict = Body(...)):
 def ha_sejour(corps: dict = Body(...)):
     """Home Assistant annonce un séjour : {chambre, noms, du, jusqu_au}. Sans nom : la chambre est libre.
     Gazette retrouve le livret de chaque invité (elle n'en crée pas), lance la préparation d'un livret pas encore
-    fait, et rend ce qui manque. Rien n'est écrit dans Home Assistant."""
+    fait, et rend ce qui manque. Rien n'est écrit dans Home Assistant.
+    0.33 : ancienne voie, fermée en service (410) — les séjours viennent de Registre (PUT /registre/sejours/{id}) ;
+    GAZETTE_PORTE_HA_SEJOURS=oui la rouvre pour revenir en arrière."""
+    if not ETAT["cfg"].porte_ha_sejours:
+        raise HTTPException(410, "Gazette reçoit les séjours de Registre (0.33) : /ha/sejour est fermée "
+                                 "(GAZETTE_PORTE_HA_SEJOURS=oui pour la rouvrir).")
     base: Base = ETAT["base"]
     chambre = str(corps.get("chambre", "")).strip()[:40]
     if not chambre:
@@ -3025,6 +3047,15 @@ def ha_sejour(corps: dict = Body(...)):
     sid = base.poser_sejour(chambre, du.isoformat(), fin.isoformat(), noms, ids)
     annules = _apres_annulation(chambre, avant)
     _sejours_vers_carnet(chambre, sejours_avant)
+    suite = _suite_sejour(sid, du, fin)
+    base.poser_reglage("ha_dernier_resume", f"{chambre} : {', '.join(noms)} ({du.isoformat()} → {fin.isoformat()})")
+    return {"chambre": chambre, **suite, "annules": annules}
+
+
+def _suite_sejour(sid: int, du: date, fin: date) -> dict:
+    """Après qu'un séjour a été posé (HA ou Registre) : fiche créée d'après carnet pour un invité inconnu, Gazette (premier
+    séjour) ou numéro de La Récidive (séjours suivants) de chaque invité mis en préparation. Rend ce qui manque."""
+    base: Base = ETAT["base"]
     sejour = next(s for s in base.sejours(depuis="0000") if s["id"] == sid)
     # Invité sans fiche que carnet connaît (un seul contact, date complète) : la fiche est créée et le livret
     # préparé ; relecture et approbation restent à faire.
@@ -3056,9 +3087,129 @@ def ha_sejour(corps: dict = Body(...)):
             annivs.append({"nom": i["nom"], **cas})
         invites.append({"nom": i["nom"], "fiche": True, "journal": "gazette", "livret": lv["etat"], "lien": _lien(p["id"]),
                         "anniversaire": cas})
-    base.poser_reglage("ha_dernier_resume", f"{chambre} : {', '.join(noms)} ({du.isoformat()} → {fin.isoformat()})")
-    return {"chambre": chambre, "invites": invites, "manquants": manquants, "a_relire": relire, "anniversaires": annivs,
-            "depuis_carnet": crees, "annules": annules}
+    return {"invites": invites, "manquants": manquants, "a_relire": relire, "anniversaires": annivs,
+            "depuis_carnet": crees}
+
+
+# ================================================================ Registre (0.33, jeton commun)
+
+ETATS_REGISTRE = ("reserve", "en_cours", "termine", "annule")
+
+
+def _jeton_commun(request: Request) -> None:
+    acceptes = maison.jetons()
+    if not acceptes:
+        raise HTTPException(404, "Not Found")
+    if not maison.jeton_valide(maison.jeton_propose(request.headers), acceptes):
+        raise HTTPException(401, "Jeton manquant ou invalide.")
+
+
+@app.put("/registre/sejours/{rid}")
+def registre_sejour(rid: str, request: Request, corps: dict = Body(...)):
+    """Registre annonce un séjour (un lit) : {id, version, chambre, arrivee, depart (inclus), etat, invites:[{nom,
+    personne_id}]}. Gazette range ensemble les lits d'une même chambre et d'une même arrivée (un séjour de Gazette,
+    chaque invité gardant sa Gazette ou son numéro de La Récidive). Une version déjà reçue ne change rien ; un séjour
+    annulé ou terminé ne se rouvre jamais. Annulation explicite : le séjour (ou l'invité) quitte Gazette, avec les
+    mêmes règles qu'avant (La Récidive supprimée, fiche sans autre séjour supprimée). Réponse : la version reçue."""
+    _jeton_commun(request)
+    base: Base = ETAT["base"]
+    rid = str(rid)[:40]
+    try:
+        version = int(corps.get("version"))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "Version manquante.")
+    etat = str(corps.get("etat") or "")
+    chambre = str(corps.get("chambre") or "").strip()[:40]
+    if etat not in ETATS_REGISTRE or not chambre:
+        raise HTTPException(422, "État ou chambre manquant.")
+    du, fin = _date(corps.get("arrivee"), "date d'arrivée"), _date(corps.get("depart"), "date de départ")
+    if fin < du:
+        raise HTTPException(422, "Dates de séjour impossibles.")
+    invites = []
+    for x in (corps.get("invites") or [])[:4]:
+        nom = " ".join(str((x or {}).get("nom") or "").split())[:80]
+        if nom:
+            invites.append({"nom": nom, "personne_id": str((x or {}).get("personne_id") or "")[:20],
+                            "immich_id": str((x or {}).get("immich_id") or "")[:80]})
+    ancien = base.registre_sejour(rid)
+    if ancien and version <= ancien["version"]:
+        return {"version_recue": ancien["version"]}
+    if ancien and ancien["etat"] in ("annule", "termine") and etat != ancien["etat"]:
+        etat = ancien["etat"]                              # jamais rouvert
+    groupes = {(chambre, du.isoformat())}
+    if ancien:
+        groupes.add((ancien["chambre"], ancien["arrivee"]))
+    avants = {ch: (base.sejours_a_venir_de_chambre(ch), _sejours_de_chambre(ch)) for ch, _ in groupes}
+    base.poser_registre(rid, version, chambre, du.isoformat(), fin.isoformat(), etat, invites)
+    poses = []
+    for ch, arrivee in sorted(groupes):
+        membres = base.registre_groupe(ch, arrivee)
+        if not membres:
+            if base.retirer_sejour(ch, arrivee):
+                base.noter("sejour", None, f"séjour du {arrivee} ({ch}) annulé dans Registre")
+            continue
+        noms, ids = [], {}
+        for m in membres:
+            for inv in m["invites"]:
+                if inv["nom"] not in noms:
+                    noms.append(inv["nom"])
+                    ids[inv["nom"]] = {"personne_id": inv["personne_id"], "immich_id": inv.get("immich_id", "")}
+        jusqu = max(m["depart"] for m in membres)
+        poses.append((base.poser_sejour(ch, arrivee, jusqu, noms, ids, heuristique=False),
+                      date.fromisoformat(arrivee), date.fromisoformat(jusqu)))
+    annules = []
+    for ch, (avant, sejours_avant) in avants.items():
+        annules += _apres_annulation(ch, avant)
+        _sejours_vers_carnet(ch, sejours_avant)
+    for sid, a, f in poses:
+        if any(s["id"] == sid for s in base.sejours(depuis="0000")):
+            _suite_sejour(sid, a, f)
+    base.poser_reglage("registre_dernier_appel", maintenant())
+    base.poser_reglage("registre_dernier_resume", f"{chambre} : {', '.join(i['nom'] for i in invites)} "
+                                                  f"({du.isoformat()} → {fin.isoformat()}, {etat})")
+    return {"version_recue": version, "annules": annules}
+
+
+def _journal_d_invite(inv: dict, du: str) -> dict:
+    """Lecture seule : le journal d'un invité pour ce séjour (Gazette du premier séjour ou numéro de La Récidive)."""
+    base: Base = ETAT["base"]
+    p = None
+    if inv.get("personne_id"):
+        p = next((x for x in base.personnes() if (x.get("carnet_personne_id") or "") == inv["personne_id"]), None)
+    p = p or base.trouver(inv["nom"])
+    if not p:
+        return {"nom": inv["nom"], "journal": None, "etat": "sans_fiche", "pdf": False}
+    ed = base.recidive_de(p["id"], du)
+    if ed and ed["etat"] != "vide":
+        return {"nom": inv["nom"], "journal": "recidive", "numero": ed["numero_main"] or ed["numero"],
+                "etat": ed["etat"], "pdf": ed["etat"] == "approuve", "_rid": ed["id"]}
+    lv = base.livret(p["id"]) or {"etat": "a_preparer"}
+    return {"nom": inv["nom"], "journal": "gazette", "etat": lv["etat"], "pdf": lv["etat"] == "approuve", "_pid": p["id"]}
+
+
+@app.get("/registre/sejours/{rid}/journal")
+def registre_journal(rid: str, request: Request):
+    """Pour la fiche d'un séjour dans Registre : l'état du journal de chaque invité (Gazette ou La Récidive) et s'il y a
+    un PDF approuvé à relayer. Lecture seule."""
+    _jeton_commun(request)
+    s = ETAT["base"].registre_sejour(str(rid)[:40])
+    if not s:
+        raise HTTPException(404, "Séjour inconnu de Gazette.")
+    return {"invites": [{k: v for k, v in _journal_d_invite(i, s["arrivee"]).items() if not k.startswith("_")}
+                        for i in s["invites"]]}
+
+
+@app.get("/registre/sejours/{rid}/journal/{rang}.pdf")
+def registre_journal_pdf(rid: str, rang: int, request: Request):
+    """Le PDF approuvé (mode lecture) du journal du rang-ième invité, que Registre relaie aux hôtes. Rien si pas approuvé."""
+    _jeton_commun(request)
+    s = ETAT["base"].registre_sejour(str(rid)[:40])
+    if not s or not 0 <= rang < len(s["invites"]):
+        raise HTTPException(404, "Séjour ou invité inconnu de Gazette.")
+    j = _journal_d_invite(s["invites"][rang], s["arrivee"])
+    if not j["pdf"]:
+        raise HTTPException(404, "Pas de journal approuvé pour cet invité.")
+    return pdf_edition(j["_rid"], "lecture") if j["journal"] == "recidive" else telecharger(j["_pid"], "lecture")
 
 
 def _apres_annulation(chambre: str, avant: set[tuple[int, str]]) -> list[str]:

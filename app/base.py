@@ -52,6 +52,9 @@ class Base:
             CREATE TABLE IF NOT EXISTS sejours (
                 id INTEGER PRIMARY KEY, chambre TEXT NOT NULL, du TEXT NOT NULL, jusqu_au TEXT NOT NULL,
                 recu_le TEXT NOT NULL, UNIQUE (chambre, du));
+            CREATE TABLE IF NOT EXISTS registre_sejours (
+                id TEXT PRIMARY KEY, version INTEGER NOT NULL, chambre TEXT NOT NULL, arrivee TEXT NOT NULL,
+                depart TEXT NOT NULL, etat TEXT NOT NULL, invites TEXT NOT NULL DEFAULT '[]', recu_le TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS invites (
                 sejour_id INTEGER NOT NULL REFERENCES sejours(id) ON DELETE CASCADE, nom TEXT NOT NULL,
                 personne_id INTEGER, PRIMARY KEY (sejour_id, nom));
@@ -278,37 +281,72 @@ class Base:
                             (*champs.values(), pid))
 
     # ------------------------------------------------------------ séjours (Home Assistant)
-    def poser_sejour(self, chambre: str, du: str, jusqu_au: str, noms: list[str], ids: dict | None = None) -> int:
+    def poser_sejour(self, chambre: str, du: str, jusqu_au: str, noms: list[str], ids: dict | None = None,
+                     heuristique: bool = True) -> int:
         """Un séjour par chambre et date d'arrivée. Les invités sont remplacés par la liste reçue.
         0.27 : `ids` : nom → {personne_id, immich_id} envoyés par la carte de réservation de Home Assistant. Une fiche
-        de Gazette sans identifiant de carnet reçoit celui de son invité."""
+        de Gazette sans identifiant de carnet reçoit celui de son invité.
+        0.33 : `heuristique` faux (séjours de Registre) : aucune déduction, rien d'autre n'est retiré ; Registre
+        annonce chaque séjour et chaque annulation explicitement."""
         ids = ids or {}
         with self._verrou, self._c:
-            # Un séjour de la même chambre qui chevauche (dates changées dans HA) est remplacé
-            self._c.execute("DELETE FROM sejours WHERE chambre = ? AND du != ? AND du <= ? AND jusqu_au >= ?",
-                            (chambre, du, jusqu_au, du))
-            # 0.24 : Home Assistant n'annonce que le prochain séjour de la chambre. Un séjour pas encore commencé qui
-            # arrivait AVANT celui-ci n'existe plus (annulé, remplacé par une réservation plus tardive) : il part.
-            # Un séjour plus tardif reste (une réservation plus proche a pu s'intercaler).
-            # 0.24.1 : le jour d'arrivée compte comme « pas commencé » (HA montre encore le séjour ce jour-là).
-            auj = date.today().isoformat()
-            self._c.execute("DELETE FROM sejours WHERE chambre = ? AND du < ? AND (du > ? OR (du = ? AND jusqu_au > ?))",
-                            (chambre, du, auj, auj, auj))
+            if heuristique:
+                # Un séjour de la même chambre qui chevauche (dates changées dans HA) est remplacé
+                self._c.execute("DELETE FROM sejours WHERE chambre = ? AND du != ? AND du <= ? AND jusqu_au >= ?",
+                                (chambre, du, jusqu_au, du))
+                # 0.24 : Home Assistant n'annonce que le prochain séjour de la chambre. Un séjour pas encore commencé
+                # qui arrivait AVANT celui-ci n'existe plus (annulé, remplacé par une réservation plus tardive) : il
+                # part. Un séjour plus tardif reste (une réservation plus proche a pu s'intercaler).
+                # 0.24.1 : le jour d'arrivée compte comme « pas commencé » (HA montre encore le séjour ce jour-là).
+                auj = date.today().isoformat()
+                self._c.execute("DELETE FROM sejours WHERE chambre = ? AND du < ? AND (du > ? OR (du = ? AND jusqu_au > ?))",
+                                (chambre, du, auj, auj, auj))
             self._c.execute("INSERT INTO sejours (chambre, du, jusqu_au, recu_le) VALUES (?,?,?,?) "
                             "ON CONFLICT(chambre, du) DO UPDATE SET jusqu_au = excluded.jusqu_au, recu_le = excluded.recu_le",
                             (chambre, du, jusqu_au, maintenant()))
             sid = self._c.execute("SELECT id FROM sejours WHERE chambre = ? AND du = ?", (chambre, du)).fetchone()["id"]
             self._c.execute("DELETE FROM invites WHERE sejour_id = ?", (sid,))
             for n in noms:
-                p = self.trouver(n)
                 x = ids.get(n) or {}
                 cid, imm = str(x.get("personne_id") or "")[:20], str(x.get("immich_id") or "")[:80]
+                # 0.33 : l'identifiant de carnet d'abord (Registre l'envoie), le nom ensuite
+                p = (self._c.execute("SELECT * FROM personnes WHERE carnet_personne_id = ? AND carnet_personne_id != ''",
+                                     (cid,)).fetchone() if cid else None) or self.trouver(n)
                 self._c.execute("INSERT OR IGNORE INTO invites (sejour_id, nom, personne_id, carnet_id, immich_id) "
                                 "VALUES (?,?,?,?,?)", (sid, n, p["id"] if p else None, cid, imm))
                 if p and cid:
                     self._c.execute("UPDATE personnes SET carnet_personne_id = ? WHERE id = ? AND carnet_personne_id = ''",
                                     (cid, p["id"]))
         return sid
+
+    # ------------------------------------------------------------ séjours de Registre (0.33)
+    def registre_sejour(self, rid: str) -> dict | None:
+        with self._verrou:
+            l = self._c.execute("SELECT * FROM registre_sejours WHERE id = ?", (rid,)).fetchone()
+        return {**dict(l), "invites": json.loads(l["invites"])} if l else None
+
+    def poser_registre(self, rid: str, version: int, chambre: str, arrivee: str, depart: str, etat: str,
+                       invites: list[dict]) -> None:
+        with self._verrou, self._c:
+            self._c.execute(
+                "INSERT INTO registre_sejours (id, version, chambre, arrivee, depart, etat, invites, recu_le) "
+                "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET version = excluded.version, "
+                "chambre = excluded.chambre, arrivee = excluded.arrivee, depart = excluded.depart, etat = excluded.etat, "
+                "invites = excluded.invites, recu_le = excluded.recu_le",
+                (rid, version, chambre, arrivee, depart, etat, json.dumps(invites, ensure_ascii=False), maintenant()))
+
+    def registre_groupe(self, chambre: str, arrivee: str) -> list[dict]:
+        """Les séjours de Registre (un par lit) d'une chambre et d'une date d'arrivée, sans les annulés : ensemble, ils
+        forment un séjour de Gazette (chambre + arrivée), chaque invité gardant sa propre Gazette."""
+        with self._verrou:
+            ls = self._c.execute("SELECT * FROM registre_sejours WHERE chambre = ? AND arrivee = ? AND etat != 'annule' "
+                                 "ORDER BY id", (chambre, arrivee)).fetchall()
+        return [{**dict(l), "invites": json.loads(l["invites"])} for l in ls]
+
+    def retirer_sejour(self, chambre: str, du: str) -> bool:
+        """0.33 : un séjour précis (chambre + arrivée) quitte Gazette (tous ses lits annulés dans Registre)."""
+        with self._verrou, self._c:
+            return self._c.execute("DELETE FROM sejours WHERE chambre = ? AND du = ?", (chambre, du)).rowcount > 0
 
     def retirer_sejours(self, chambre: str) -> None:
         """La chambre est libre : ses séjours à venir sont oubliés. 0.9 : un séjour commencé reste en mémoire (il

@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 0.33.0 — 11 décembre 2026 (les séjours viennent de Registre)
+- **Choix de Julien du 11/12/2026 : bascule directe.** Les séjours arrivent de Registre : `PUT /registre/sejours/{id}` (jeton commun `MAISON_JETON`), un séjour = un lit (chambre, arrivée, départ, état, invités avec leur identifiant carnet), réponse `{"version_recue"}`. Une version déjà reçue ne change rien ; un séjour annulé ou terminé ne se rouvre jamais.
+- **Une Gazette par personne, comme avant** : les lits d'une même chambre et d'une même arrivée forment un séjour de Gazette ; chaque invité garde sa Gazette (premier séjour) ou son numéro de La Récidive (séjours suivants).
+- **Annulation explicite** : plus aucune déduction pour les séjours de Registre ; un lit annulé quitte le séjour, le séjour vide quitte Gazette, avec les règles d'avant (La Récidive supprimée, fiche sans autre séjour supprimée, numéro qui suit un séjour déplacé). Un séjour posé par HA avant la bascule n'est jamais retiré par déduction.
+- Fiche retrouvée par l'identifiant de carnet avant le nom.
+- **Pour Registre** : `GET /registre/sejours/{id}/journal` (état du journal de chaque invité, PDF approuvé ou non) et `GET /registre/sejours/{id}/journal/{rang}.pdf` (PDF en mode lecture, seulement s'il est approuvé), relayés aux hôtes.
+- **`/ha/sejour` fermée en service** (410) ; `GAZETTE_PORTE_HA_SEJOURS=oui` la rouvre pour revenir en arrière. **Tant que Registre n'est pas en service, Gazette ne reçoit plus aucun séjour** (accepté par Julien).
+- Connexion : fiche « Registre ». 288 tests serveur et 54 tests d'écran verts. **Jamais essayé sur la vraie installation.**
+
 ## 0.32.3 — 2 décembre 2026 (Good Evening Europe! : « En tête » aligné sur les n° 1)
 - **Demandé le 02/12/2026** (Julien) : le tableau prend la grille des deux podiums — **Chez nous** sous le n° 1 de gauche, **En Europe** sous le n° 1 de droite ; « Jury » et « Public » restent à gauche.
 - Le bloc redevient une grille (`div.votes`, une rangée par ligne). Test `test_en_tete_en_tableau_0321` mis à jour. 272 tests serveur verts. **Jamais essayé sur la vraie installation.**

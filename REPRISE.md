@@ -2,6 +2,13 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+## État (11/12/2026) — 0.33.0 : séjours de Registre. Jamais essayé sur la vraie installation.
+
+## Changement (11/12/2026) — 0.33.0 : Registre
+- `main.py` : `ha_sejour` fermée si `cfg.porte_ha_sejours` faux (410 ; `GAZETTE_PORTE_HA_SEJOURS`, défaut vrai dans `Config` pour les tests, faux en service par `charger`) ; fin de l'ancien `ha_sejour` déplacée dans `_suite_sejour(sid, du, fin)` (fiche d'après carnet, Gazette ou Récidive en préparation). Section « Registre » : `registre_sejour` (`PUT /registre/sejours/{rid}`, `_jeton_commun`) — table `registre_sejours`, groupes (chambre, arrivée) touchés (ancien et nouveau), `base.registre_groupe` → `poser_sejour(…, heuristique=False)` ou `retirer_sejour`, puis `_apres_annulation` et `_sejours_vers_carnet` par chambre (avant capturé AVANT tout changement : un séjour déplacé garde son numéro), puis `_suite_sejour`. `registre_journal`, `registre_journal_pdf` (lecture seule ; `_journal_d_invite` n'appelle jamais `_edition_du_sejour`, qui crée). `_essai_registre`, fiche « registre ».
+- `base.py` : table `registre_sejours`, `registre_sejour`, `poser_registre`, `registre_groupe`, `retirer_sejour` ; `poser_sejour(heuristique=)` ; fiche retrouvée par `carnet_personne_id` avant le nom.
+- Tests : `tests/test_registre_033.py`. Le PDF relayé n'est pas essayé dans les tests (Chromium).
+
 ## État (02/12/2026) — 0.32.3 : « En tête » aligné sur les n° 1 des deux podiums. Jamais essayé sur la vraie installation.
 
 ## Changement (02/12/2026) — 0.32.3 : grille des podiums

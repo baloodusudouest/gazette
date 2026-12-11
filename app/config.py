@@ -39,6 +39,8 @@ class Config:
     data: Path
     static: Path
     jeton_ha: str = ""                   # GAZETTE_JETON_HA : porte /ha/… ; vide : fermée
+    porte_ha_sejours: bool = True        # 0.33 : /ha/sejour (ancienne voie de HA) ; en service : fermée, Registre
+                                         # annonce les séjours ; GAZETTE_PORTE_HA_SEJOURS=oui la rouvre (retour arrière)
     lecture_seule: bool = False          # MAISON_LECTURE_SEULE ou GAZETTE_LECTURE_SEULE : n'imprime pas (seule écriture hors de chez elle)
     lecture_seule_origine: str = ""      # « maison », « appli » ou « » : d'où vient la lecture seule (affichée)
     sources_actives: bool = True         # coupé dans les tests : aucune lecture réseau
@@ -64,6 +66,7 @@ def charger() -> Config:
         data=Path(os.environ.get("GAZETTE_DATA", "/data")),      # dossier dans le conteneur (image), pas la stack
         static=Path(__file__).parent / "static",
         jeton_ha=os.environ.get("GAZETTE_JETON_HA", "").strip(),
+        porte_ha_sejours=os.environ.get("GAZETTE_PORTE_HA_SEJOURS", "").strip().lower() in ("oui", "1", "true", "vrai"),
         lecture_seule=maison.lecture_seule("GAZETTE_LECTURE_SEULE"),
         lecture_seule_origine=maison.origine_lecture_seule("GAZETTE_LECTURE_SEULE"),
         carnet_url=os.environ.get("GAZETTE_CARNET_URL", "").strip().rstrip("/") or "http://carnet:8096",
