@@ -2,6 +2,17 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.34.0 (12 décembre 2026)** : Registre 0.7 — séjours `repris` (aucun effet de bord, liés aux journaux approuvés), séjours `test` (hors du compte), numéro du prochain journal choisi, journaux parus, `capacites` dans `/health`. Jamais essayé sur la vraie installation.
+
+## Changement (12/12/2026) — 0.34.0 : contrat Registre 0.7
+- `main.py` : `CAPACITES` (`/health`). `registre_sejour` : `repris` → `poser_registre(repris=True)` puis `_lier_invites` seulement (retour avant tout le reste) ; `test` → `ids[nom]["test"]` (vrai si tous les lits de l'invité sont test) → `invites.test` ; si `test` change : `_rafraichir_numeros(pid)` (saute les séjours test et les journaux approuvés). `_suite_sejour` : un invité `test` n'a ni fiche créée ni préparation. `/api/livrets` et `modifier_personne` sautent aussi les séjours test.
+- Numérotation : `_numero_et_precedent` compte `sejours_de(pid, comptables=True)` (sans les test) et passe par `_compte` / `_pivot`. Pivot = (arrivée, numéro) : pour les séjours arrivés à cette date ou après, n = numéro du pivot + séjours comptables arrivés depuis. Numéro choisi (table `prochain_choisi`, clé = identifiant carnet) = pivot provisoire sur `_cible` (premier séjour comptable pas fini dont le journal n'est pas approuvé). `_consommer_choix` (appelé par `approuver` et `approuver_edition`, seulement pour une NOUVELLE approbation, jamais un essai) retire le choix et enregistre le pivot sur la fiche. `sejours_a_venir_de_chambre` et `recidives_orphelines` ne regardent pas `test` : un séjour test n'est jamais « disparu », donc aucun ménage.
+- Liens : `_lier_journaux(p)` (appelé à chaque annonce et à chaque approbation) renseigne `registre_id` des journaux approuvés ; `_registre_pour` (même arrivée, départ ± 1 jour). `_fiche_de_carnet` : fiche par identifiant carnet, sinon par le nom d'un séjour Registre (lecture seule). Le `PUT …/prochain` n'écrit jamais l'identifiant carnet sur une fiche (fiche liée par identifiant exact seulement ; sinon le choix attend dans `prochain_choisi`) ; « gazette » avec Gazette déjà approuvée : 409.
+- Routes : `GET/PUT /registre/personnes/{id}/prochain`, `GET /registre/personnes/{id}/journaux`, `GET /registre/journaux/{cle}.pdf`.
+- Tests : `tests/test_registre_034.py`.
+- **Jamais essayé sur la vraie installation** : Registre 0.7 réel (annonces `repris`/`test`, lecture de `capacites`), liens avec les vrais journaux approuvés et les vrais séjours de HA (convention des dates de fin de Gazette : tolérance d'un jour supposée, non vérifiée sur les données réelles), PDF relayé par `/registre/journaux/{cle}.pdf` (Chromium absent des tests), numéro choisi sur une vraie fiche en préparation (IA, Immich), migration de la base de service.
+- Point ouvert : un choix posé avant que la fiche porte l'identifiant carnet n'est appliqué qu'une fois la fiche liée (une annonce normale de Registre la lie) ; `/ha/sejour` n'est pas touchée (fermée en service).
+
 > **0.33.1 (12 décembre 2026)** : texte d'impression sans « à venir » ; garde du socle 0.12.5, une adresse `/api`, `/ha`, `/externe` inconnue répond 404 (audit « 20 signes »). Jamais essayé sur la vraie installation.
 
 ## État (11/12/2026) — 0.33.0 : séjours de Registre. Jamais essayé sur la vraie installation.

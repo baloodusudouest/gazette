@@ -197,9 +197,125 @@ def _contact(p: dict) -> dict:
 
 
 def _numero_et_precedent(p: dict, du: str) -> tuple[int, dict | None]:
-    sejours = ETAT["base"].sejours_de(p["id"])
-    n = R.numero([s["du"] for s in sejours], du, p.get("sejours_avant") or 0)
+    """0.34 : les séjours « test » ne comptent pas ; un numéro choisi (ou le numéro d'une parution qui l'a utilisé) fait
+    repartir le compte (_pivot)."""
+    sejours = ETAT["base"].sejours_de(p["id"], comptables=True)
+    arrivees = sorted({s["du"] for s in sejours})
+    n = _compte(p, arrivees, du, _pivot(p, sejours))
     return n, R.precedent(sejours, du, p.get("dernier_avant") or "")
+
+
+# ---------------------------------------------------------------- 0.34 : numéro du prochain journal
+#
+# Le compte normal (recidive.numero) : séjours d'avant Gazette + rang du séjour parmi les séjours comptables (sans les
+# « test »). Un « pivot » (date d'arrivée, numéro) fait repartir le compte : pour les séjours arrivés à cette date ou
+# après, n = numéro du pivot + nombre de séjours comptables arrivés entre le pivot et le séjour.
+# - numéro choisi (table prochain_choisi) : pivot provisoire sur le premier séjour comptable non fini dont le journal
+#   n'est pas approuvé ;
+# - à la parution approuvée suivante, le choix est retiré et le pivot est gardé sur la fiche (colonnes pivot_du,
+#   pivot_numero) : le compte normal repart du numéro paru.
+
+def _pivot_enregistre(p: dict) -> tuple[str, int] | None:
+    return (p["pivot_du"], int(p["pivot_numero"])) if p.get("pivot_du") else None
+
+
+def _compte(p: dict, arrivees: list[str], du: str, pivot: tuple[str, int] | None) -> int:
+    if pivot and du >= pivot[0]:
+        return pivot[1] + sum(1 for a in arrivees if pivot[0] <= a < du)
+    return R.numero(arrivees, du, p.get("sejours_avant") or 0)
+
+
+def _journal_approuve(p: dict, du: str, n: int) -> bool:
+    base: Base = ETAT["base"]
+    if n < 2:
+        lv = base.livret(p["id"])
+        return bool(lv and lv["etat"] == "approuve")
+    ed = base.recidive_de(p["id"], du)
+    return bool(ed and ed["etat"] == "approuve")
+
+
+def _cible(p: dict, sejours: list[dict]) -> tuple[str, int] | None:
+    """Le prochain journal à faire : le premier séjour comptable pas fini dont le journal n'est pas approuvé, avec son
+    numéro d'après le compte enregistré (sans numéro choisi)."""
+    arrivees = sorted({s["du"] for s in sejours})
+    pv, auj = _pivot_enregistre(p), date.today().isoformat()
+    for s in sorted(sejours, key=lambda s: s["du"]):
+        if s["jusqu_au"] < auj:
+            continue
+        n = _compte(p, arrivees, s["du"], pv)
+        if not _journal_approuve(p, s["du"], n):
+            return s["du"], n
+    return None
+
+
+def _pivot(p: dict, sejours: list[dict]) -> tuple[str, int] | None:
+    cid = p.get("carnet_personne_id") or ""
+    ch = ETAT["base"].choix(cid) if cid else None
+    if ch and (cible := _cible(p, sejours)):
+        return cible[0], (1 if ch["journal"] == "gazette" else int(ch["numero"]))
+    return _pivot_enregistre(p)
+
+
+def _fiche_de_carnet(cid: str) -> dict | None:
+    """La fiche de la personne de carnet `cid` : par l'identifiant gardé, sinon par le nom d'un séjour de Registre (lecture
+    seule : rien n'est écrit sur la fiche)."""
+    base: Base = ETAT["base"]
+    p = next((x for x in base.personnes() if (x.get("carnet_personne_id") or "") == cid), None) if cid else None
+    if p or not cid:
+        return p
+    for r in base.registres_de_personne(carnet_id=cid):
+        for inv in r["invites"]:
+            if inv.get("personne_id") == cid and (p := base.trouver(inv["nom"])):
+                return p
+    return None
+
+
+def _prochain_de(cid: str) -> dict:
+    """GET /registre/personnes/{id}/prochain : {journal, numero, force}."""
+    base: Base = ETAT["base"]
+    ch = base.choix(cid)
+    if ch:
+        return {"journal": ch["journal"], "numero": int(ch["numero"]) if ch["journal"] == "recidive" else None, "force": True}
+    p = _fiche_de_carnet(cid)
+    n = 1
+    if p:
+        sejours = base.sejours_de(p["id"], comptables=True)
+        arrivees = sorted({s["du"] for s in sejours})
+        cible = _cible(p, sejours)
+        if cible:
+            n = cible[1]
+        elif arrivees:
+            n = _compte(p, arrivees, arrivees[-1], _pivot_enregistre(p)) + 1
+        else:
+            n = (p.get("sejours_avant") or 0) + 1
+    return {"journal": "gazette" if n < 2 else "recidive", "numero": None if n < 2 else n, "force": False}
+
+
+def _consommer_choix(p: dict, du: str, numero: int, avec_pivot: bool = True) -> None:
+    """À une parution approuvée (nouvelle) : le numéro choisi est retiré ; le compte repart du numéro paru."""
+    base: Base = ETAT["base"]
+    cid = p.get("carnet_personne_id") or ""
+    ch = base.choix(cid) if cid else None
+    if not ch:
+        return
+    base.poser_choix(cid, None, None)
+    if avec_pivot and du:
+        base.poser_pivot(p["id"], du, numero)
+    base.noter("numero", p["id"], f"numéro choisi ({'Gazette' if ch['journal'] == 'gazette' else 'N° ' + str(ch['numero'])}) "
+                                  f"retiré à la parution : le compte repart du numéro paru ({numero})")
+
+
+def _rafraichir_numeros(pid: int) -> None:
+    """Après un « test » ou un numéro choisi : le numéro des journaux à venir pas encore approuvés est recalculé (jamais
+    celui d'un séjour « test », jamais un journal approuvé)."""
+    base: Base = ETAT["base"]
+    for s in _sejours_de(pid):
+        if any(i["personne_id"] == pid and i["test"] for i in s["invites"]):
+            continue
+        ed = base.recidive_de(pid, s["du"])
+        if ed and ed["etat"] == "approuve":
+            continue
+        _edition_du_sejour(pid, s["du"])
 
 
 def _edition_du_sejour(pid: int, du: str) -> dict | None:
@@ -431,6 +547,9 @@ async def _lecture_seule(_: Request, exc: LectureSeule):
     return JSONResponse({"detail": str(exc)}, status_code=409)
 
 
+CAPACITES = ["repris", "test"]     # 0.34 : contrat Registre 0.7 § 2 — Registre n'annonce `repris` ou `test` qu'à qui les annonce
+
+
 @app.get("/health")
 def sante(request: Request):
     """Public. Pour la tuile de l'Anneau : nombres seulement, aucun nom. 0.21 : + version_socle, taches, copie_base
@@ -443,10 +562,10 @@ def sante(request: Request):
         if not garde or time.monotonic() - garde[0] > 60:      # « À traiter » est le calcul coûteux
             garde = (time.monotonic(), a_traiter()["total"])
             ETAT["sante"] = garde
-        return {"ok": True, "version": __version__, "livrets": len(ETAT["base"].personnes()), "a_traiter": garde[1],
-                **taches}
+        return {"ok": True, "version": __version__, "capacites": CAPACITES, "livrets": len(ETAT["base"].personnes()),
+                "a_traiter": garde[1], **taches}
     except Exception:  # noqa: BLE001 — la santé répond même si la base est occupée
-        return {"ok": True, "version": __version__, **taches}
+        return {"ok": True, "version": __version__, "capacites": CAPACITES, **taches}
 
 
 # ================================================================ connexion
@@ -603,7 +722,7 @@ def livrets():
     sejours = base.sejours()
     for s in sejours:
         for i in s["invites"]:
-            ed = _edition_du_sejour(i["personne_id"], s["du"]) if i["personne_id"] else None
+            ed = _edition_du_sejour(i["personne_id"], s["du"]) if i["personne_id"] and not i["test"] else None
             i["edition"] = _resume_edition(ed) if ed and ed["etat"] != "vide" else None
     ranges = {(a["journal"], a["id"]) for a in _archives()}       # 0.20 : rangés dans les Archives
     return {"livrets": [_resume(p) for p in base.personnes() if ("gazette", p["id"]) not in ranges], "sejours": sejours,
@@ -667,6 +786,8 @@ def modifier_personne(pid: int, corps: dict = Body(...)):
         demander_preparation(pid)
     if "sejours_avant" in c or "dernier_avant" in c:      # le N° et la fenêtre des séjours à venir changent
         for s in _sejours_de(pid):
+            if any(i["personne_id"] == pid and i["test"] for i in s["invites"]):      # 0.34 : séjour « test » : rien
+                continue
             ed = _edition_du_sejour(pid, s["du"])
             if ed and ed["etat"] in ("a_preparer", "a_relire", "vide") and "dernier_avant" in c:
                 demander_recidive(ed["id"])
@@ -979,6 +1100,11 @@ def approuver(pid: int):
     ETAT["base"].noter("approuver", pid)
     if p.get("essai_de"):                      # 0.20 : un essai ne compte jamais
         return {"ok": True}
+    if lv["etat"] != "approuve":               # 0.34 : une nouvelle parution : le numéro choisi est retiré, le compte repart
+        premier = next(iter(ETAT["base"].sejours_de(pid, comptables=True)), None)
+        ch = ETAT["base"].choix(p.get("carnet_personne_id") or "")
+        _consommer_choix(p, premier["du"] if premier else "", 1, avec_pivot=bool(ch and ch["journal"] == "gazette"))
+    _lier_journaux(p)
     # 0.23 : les pépites tirées pour le mot des hôtes retenu reçoivent `parue_le` dans carnet
     return {"ok": True, "fiche": _marquer_parues("gazette", pid, [lv.get("mot") or ""]),
             "carnet": _gazette_vers_carnet(p), "paperless": vers_paperless("gazette", pid)}
@@ -1569,6 +1695,9 @@ def approuver_edition(rid: int):
     ETAT["base"].publier(p["id"], [x["id"] for x in vues if x.get("ancien")])
     ETAT["base"].maj_recidive(rid, etat="approuve", approuve_le=maintenant())
     ETAT["base"].noter("approuver", p["id"], f"La Récidive N° {ed['numero_main'] or ed['numero']}")
+    if ed["etat"] != "approuve":               # 0.34 : une nouvelle parution : le numéro choisi est retiré, le compte repart
+        _consommer_choix(p, ed["sejour_du"], int(ed["numero_main"] or ed["numero"]))
+    _lier_journaux(p)
     # 0.23 : les pépites tirées pour les textes retenus (même retouchés) reçoivent `parue_le` dans carnet
     retenus = [ed.get("titre_une") or "", *[x.get("legende", "") for x in vues], *(ed.get("rumeurs") or []),
                ed.get("horoscope") or "", ed.get("mot") or "",
@@ -3059,11 +3188,16 @@ def _suite_sejour(sid: int, du: date, fin: date) -> dict:
     sejour = next(s for s in base.sejours(depuis="0000") if s["id"] == sid)
     # Invité sans fiche que carnet connaît (un seul contact, date complète) : la fiche est créée et le livret
     # préparé ; relecture et approbation restent à faire.
-    crees = [n for n in (i["nom"] for i in sejour["invites"] if i["personne_id"] is None) if _fiche_depuis_carnet(n)]
+    crees = [n for n in (i["nom"] for i in sejour["invites"] if i["personne_id"] is None and not i["test"])
+             if _fiche_depuis_carnet(n)]
     if crees:
         sejour = next(s for s in base.sejours(depuis="0000") if s["id"] == sid)
     invites, manquants, relire, annivs = [], [], [], []
     for i in sejour["invites"]:
+        if i["test"]:              # 0.34 : séjour « test » : aucun journal, aucune préparation, aucune fiche
+            invites.append({"nom": i["nom"], "fiche": i["personne_id"] is not None, "journal": None, "test": True,
+                            "livret": None, "lien": "", "anniversaire": None})
+            continue
         if i["personne_id"] is None:
             manquants.append(i["nom"])
             invites.append({"nom": i["nom"], "fiche": False, "livret": None, "lien": ""})
@@ -3133,15 +3267,29 @@ def registre_sejour(rid: str, request: Request, corps: dict = Body(...)):
                             "immich_id": str((x or {}).get("immich_id") or "")[:80]})
     ancien = base.registre_sejour(rid)
     if ancien and version <= ancien["version"]:
-        return {"version_recue": ancien["version"]}
+        return {"version_recue": ancien["version"]}          # rejouée : acceptée sans effet
+    repris, test = bool(corps.get("repris")), bool(corps.get("test"))
+    if ancien and bool(ancien["repris"]) != repris:
+        base.noter("registre", None, f"séjour {rid} : `repris` a changé entre deux versions ; la valeur de la première "
+                                     f"version est gardée")
+        repris = bool(ancien["repris"])
     if ancien and ancien["etat"] in ("annule", "termine") and etat != ancien["etat"]:
         etat = ancien["etat"]                              # jamais rouvert
+    if repris:
+        # 0.34 : séjour repris des calendriers de HA : AUCUN effet de bord (ni fiche, ni journal, ni ménage, ni
+        # numérotation). On range l'identifiant et on le relie aux journaux approuvés déjà connus.
+        base.poser_registre(rid, version, chambre, du.isoformat(), fin.isoformat(), etat, invites, repris=True, test=test)
+        reliees = _lier_invites(invites)
+        base.poser_reglage("registre_dernier_appel", maintenant())
+        base.poser_reglage("registre_dernier_resume", f"{chambre} : {', '.join(i['nom'] for i in invites)} "
+                                                      f"({du.isoformat()} → {fin.isoformat()}, {etat}, repris)")
+        return {"version_recue": version, "annules": [], "repris": True, "reliees": reliees}
     groupes = {(chambre, du.isoformat())}
     if ancien:
         groupes.add((ancien["chambre"], ancien["arrivee"]))
     avants = {ch: (base.sejours_a_venir_de_chambre(ch), _sejours_de_chambre(ch)) for ch, _ in groupes}
-    base.poser_registre(rid, version, chambre, du.isoformat(), fin.isoformat(), etat, invites)
-    poses = []
+    base.poser_registre(rid, version, chambre, du.isoformat(), fin.isoformat(), etat, invites, repris=False, test=test)
+    poses, pids = [], set()
     for ch, arrivee in sorted(groupes):
         membres = base.registre_groupe(ch, arrivee)
         if not membres:
@@ -3153,7 +3301,10 @@ def registre_sejour(rid: str, request: Request, corps: dict = Body(...)):
             for inv in m["invites"]:
                 if inv["nom"] not in noms:
                     noms.append(inv["nom"])
-                    ids[inv["nom"]] = {"personne_id": inv["personne_id"], "immich_id": inv.get("immich_id", "")}
+                    ids[inv["nom"]] = {"personne_id": inv["personne_id"], "immich_id": inv.get("immich_id", ""),
+                                       "test": bool(m["test"])}
+                else:                                      # le même invité sur deux lits : « test » seulement si les deux le sont
+                    ids[inv["nom"]]["test"] = ids[inv["nom"]]["test"] and bool(m["test"])
         jusqu = max(m["depart"] for m in membres)
         poses.append((base.poser_sejour(ch, arrivee, jusqu, noms, ids, heuristique=False),
                       date.fromisoformat(arrivee), date.fromisoformat(jusqu)))
@@ -3162,21 +3313,34 @@ def registre_sejour(rid: str, request: Request, corps: dict = Body(...)):
         annules += _apres_annulation(ch, avant)
         _sejours_vers_carnet(ch, sejours_avant)
     for sid, a, f in poses:
-        if any(s["id"] == sid for s in base.sejours(depuis="0000")):
+        sej = next((x for x in base.sejours(depuis="0000") if x["id"] == sid), None)
+        if sej:
+            pids |= {i["personne_id"] for i in sej["invites"] if i["personne_id"]}
             _suite_sejour(sid, a, f)
+    if test != bool(ancien["test"] if ancien else False):
+        for pid in sorted(pids):                           # 0.34 : « test » (ou son inverse) : les numéros à venir se recalculent
+            _rafraichir_numeros(pid)
+    _lier_invites(invites)
     base.poser_reglage("registre_dernier_appel", maintenant())
     base.poser_reglage("registre_dernier_resume", f"{chambre} : {', '.join(i['nom'] for i in invites)} "
                                                   f"({du.isoformat()} → {fin.isoformat()}, {etat})")
     return {"version_recue": version, "annules": annules}
 
 
-def _journal_d_invite(inv: dict, du: str) -> dict:
-    """Lecture seule : le journal d'un invité pour ce séjour (Gazette du premier séjour ou numéro de La Récidive)."""
+def _fiche_d_invite(inv: dict) -> dict | None:
     base: Base = ETAT["base"]
     p = None
     if inv.get("personne_id"):
         p = next((x for x in base.personnes() if (x.get("carnet_personne_id") or "") == inv["personne_id"]), None)
-    p = p or base.trouver(inv["nom"])
+    return p or base.trouver(inv["nom"])
+
+
+def _journal_d_invite(inv: dict, du: str, rid: str = "", repris: bool = False, test: bool = False) -> dict:
+    """Lecture seule : le journal d'un invité pour ce séjour (Gazette du premier séjour ou numéro de La Récidive).
+    0.34 : pour un séjour `repris` (ou `test`), jamais de Gazette « à venir » inventée : seulement un numéro de La
+    Récidive de cette date, ou la Gazette approuvée reliée à ce séjour ; sinon aucun journal."""
+    base: Base = ETAT["base"]
+    p = _fiche_d_invite(inv)
     if not p:
         return {"nom": inv["nom"], "journal": None, "etat": "sans_fiche", "pdf": False}
     ed = base.recidive_de(p["id"], du)
@@ -3184,7 +3348,56 @@ def _journal_d_invite(inv: dict, du: str) -> dict:
         return {"nom": inv["nom"], "journal": "recidive", "numero": ed["numero_main"] or ed["numero"],
                 "etat": ed["etat"], "pdf": ed["etat"] == "approuve", "_rid": ed["id"]}
     lv = base.livret(p["id"]) or {"etat": "a_preparer"}
+    if repris or test:
+        if repris and rid and lv["etat"] == "approuve" and lv.get("registre_id") == rid:
+            return {"nom": inv["nom"], "journal": "gazette", "etat": "approuve", "pdf": True, "_pid": p["id"]}
+        return {"nom": inv["nom"], "journal": None, "etat": "test" if test else "repris", "pdf": False}
     return {"nom": inv["nom"], "journal": "gazette", "etat": lv["etat"], "pdf": lv["etat"] == "approuve", "_pid": p["id"]}
+
+
+def _jours(a: str, b: str) -> int:
+    return abs((date.fromisoformat(a) - date.fromisoformat(b)).days)
+
+
+def _registre_pour(regs: list[dict], arrivee: str, fin: str | None) -> dict | None:
+    """Le séjour de Registre (départ inclus) qui porte ces dates : même arrivée ; départ égal à la fin connue, ou à un jour
+    près (anciens séjours de HA, fin exclusive). Fin inconnue : l'arrivée seule. Plusieurs : départ exact d'abord."""
+    candidats = [r for r in regs if r["arrivee"] == arrivee and (fin is None or _jours(r["depart"], fin) <= 1)]
+    if not candidats:
+        return None
+    return sorted(candidats, key=lambda r: (fin is not None and r["depart"] != fin, r["id"]))[0]
+
+
+def _lier_journaux(p: dict) -> int:
+    """0.34 : relie les journaux APPROUVÉS de cette fiche (La Récidive de chaque séjour, la Gazette du premier séjour) à
+    l'identifiant du séjour de Registre qui porte les mêmes dates. Ne crée rien, ne change aucun numéro."""
+    base: Base = ETAT["base"]
+    regs = base.registres_de_personne(p.get("carnet_personne_id") or "", p["nom"])
+    if not regs:
+        return 0
+    sej = base.sejours_de(p["id"])
+    fins = {s["du"]: s["jusqu_au"] for s in sej}
+    faits = 0
+    for ed in base.recidives(p["id"]):
+        if ed["etat"] == "approuve" and not ed.get("registre_id") and (
+                r := _registre_pour(regs, ed["sejour_du"], fins.get(ed["sejour_du"]))):
+            base.lier_registre("recidive", ed["id"], r["id"])
+            faits += 1
+    lv = base.livret(p["id"])
+    if lv and lv["etat"] == "approuve" and not lv.get("registre_id") and sej and (
+            r := _registre_pour(regs, sej[0]["du"], sej[0]["jusqu_au"])):
+        base.lier_registre("gazette", p["id"], r["id"])
+        faits += 1
+    return faits
+
+
+def _lier_invites(invites: list[dict]) -> int:
+    faits = 0
+    for inv in invites:
+        p = _fiche_d_invite(inv)
+        if p:
+            faits += _lier_journaux(p)
+    return faits
 
 
 @app.get("/registre/sejours/{rid}/journal")
@@ -3195,8 +3408,8 @@ def registre_journal(rid: str, request: Request):
     s = ETAT["base"].registre_sejour(str(rid)[:40])
     if not s:
         raise HTTPException(404, "Séjour inconnu de Gazette.")
-    return {"invites": [{k: v for k, v in _journal_d_invite(i, s["arrivee"]).items() if not k.startswith("_")}
-                        for i in s["invites"]]}
+    return {"invites": [{k: v for k, v in _journal_d_invite(i, s["arrivee"], s["id"], bool(s["repris"]), bool(s["test"])).items()
+                         if not k.startswith("_")} for i in s["invites"]]}
 
 
 @app.get("/registre/sejours/{rid}/journal/{rang}.pdf")
@@ -3206,10 +3419,94 @@ def registre_journal_pdf(rid: str, rang: int, request: Request):
     s = ETAT["base"].registre_sejour(str(rid)[:40])
     if not s or not 0 <= rang < len(s["invites"]):
         raise HTTPException(404, "Séjour ou invité inconnu de Gazette.")
-    j = _journal_d_invite(s["invites"][rang], s["arrivee"])
+    j = _journal_d_invite(s["invites"][rang], s["arrivee"], s["id"], bool(s["repris"]), bool(s["test"]))
     if not j["pdf"]:
         raise HTTPException(404, "Pas de journal approuvé pour cet invité.")
     return pdf_edition(j["_rid"], "lecture") if j["journal"] == "recidive" else telecharger(j["_pid"], "lecture")
+
+
+@app.get("/registre/personnes/{personne_id}/prochain")
+def registre_prochain(personne_id: str, request: Request):
+    """0.34 : le prochain journal de la personne de carnet : {journal: gazette|recidive, numero: int|null, force}."""
+    _jeton_commun(request)
+    return _prochain_de(str(personne_id)[:40])
+
+
+@app.put("/registre/personnes/{personne_id}/prochain")
+def registre_prochain_choisir(personne_id: str, request: Request, corps: dict = Body(...)):
+    """0.34 : {"journal": "gazette"} | {"journal": "recidive", "numero": 2..99} | {"journal": null} (retire le choix).
+    Le choix est gardé jusqu'à la prochaine parution approuvée de cette personne, puis retiré ; le compte repart du
+    numéro paru. 422 hors bornes ; 409 pour « gazette » si sa Gazette est déjà approuvée. Même réponse que le GET."""
+    _jeton_commun(request)
+    base: Base = ETAT["base"]
+    cid = str(personne_id)[:40]
+    if not isinstance(corps, dict) or "journal" not in corps:
+        raise HTTPException(422, "Corps attendu : {\"journal\": \"gazette\" | \"recidive\" | null, \"numero\": 2..99}.")
+    journal_, numero = corps["journal"], corps.get("numero")
+    if journal_ not in (None, "gazette", "recidive"):
+        raise HTTPException(422, "journal : « gazette », « recidive » ou null.")
+    if journal_ == "recidive":
+        if isinstance(numero, bool) or not isinstance(numero, int) or not 2 <= numero <= 99:
+            raise HTTPException(422, "Numéro de La Récidive : un entier de 2 à 99.")
+    else:
+        numero = None
+    # Seulement une fiche liée par l'identifiant carnet exact : jamais d'écriture sur une fiche trouvée par le nom
+    # (homonymes). Sans fiche liée, le choix attend dans prochain_choisi (clé = identifiant carnet).
+    p = next((x for x in base.personnes() if (x.get("carnet_personne_id") or "") == cid), None)
+    if journal_ == "gazette" and p and (base.livret(p["id"]) or {}).get("etat") == "approuve":
+        raise HTTPException(409, "La Gazette de cette personne est déjà approuvée : on ne peut pas choisir « Gazette » "
+                                 "comme prochain journal. Choisis un numéro de La Récidive (2 à 99) ou retire le choix.")
+    base.poser_choix(cid, journal_, numero)
+    base.noter("numero", p["id"] if p else None,
+               "numéro du prochain journal : " + ("choix retiré" if journal_ is None else
+                                                  "Gazette" if journal_ == "gazette" else f"La Récidive N° {numero}"))
+    if p:
+        _rafraichir_numeros(p["id"])
+    return _prochain_de(cid)
+
+
+def _journaux_approuves(p: dict) -> list[dict]:
+    base: Base = ETAT["base"]
+    res = []
+    lv = base.livret(p["id"])
+    if lv and lv["etat"] == "approuve":
+        res.append({"cle": f"gazette-{p['id']}", "journal": "gazette", "numero": None, "sejour_id": lv.get("registre_id") or "",
+                    "approuve_le": lv.get("approuve_le", ""), "pdf": f"/registre/journaux/gazette-{p['id']}.pdf"})
+    for ed in base.recidives(p["id"]):
+        if ed["etat"] == "approuve":
+            res.append({"cle": f"recidive-{ed['id']}", "journal": "recidive", "numero": ed["numero_main"] or ed["numero"],
+                        "sejour_id": ed.get("registre_id") or "", "approuve_le": ed.get("approuve_le", ""),
+                        "pdf": f"/registre/journaux/recidive-{ed['id']}.pdf"})
+    return sorted(res, key=lambda x: (x["approuve_le"], x["cle"]))
+
+
+@app.get("/registre/personnes/{personne_id}/journaux")
+def registre_journaux(personne_id: str, request: Request):
+    """0.34 : les journaux approuvés de la personne de carnet (Gazette, La Récidive), PDF relayés par Registre. Personne
+    inconnue de Gazette : liste vide."""
+    _jeton_commun(request)
+    p = _fiche_de_carnet(str(personne_id)[:40])
+    return _journaux_approuves(p) if p else []
+
+
+@app.get("/registre/journaux/{cle}.pdf")
+def registre_journal_cle_pdf(cle: str, request: Request):
+    """0.34 : le PDF approuvé (mode lecture) d'un journal de `…/journaux`. 404 s'il n'est pas approuvé ou si la clé est inconnue."""
+    _jeton_commun(request)
+    m = re.fullmatch(r"(gazette|recidive)-(\d+)", cle)
+    base: Base = ETAT["base"]
+    if not m:
+        raise HTTPException(404, "Journal inconnu.")
+    ident = int(m.group(2))
+    if m.group(1) == "gazette":
+        p, lv = base.personne(ident), base.livret(ident)
+        if not p or p.get("essai_de") or not lv or lv["etat"] != "approuve":
+            raise HTTPException(404, "Pas de journal approuvé.")
+        return telecharger(ident, "lecture")
+    ed = base.recidive(ident)
+    if not ed or ed.get("essai") or ed["etat"] != "approuve":
+        raise HTTPException(404, "Pas de journal approuvé.")
+    return pdf_edition(ident, "lecture")
 
 
 def _apres_annulation(chambre: str, avant: set[tuple[int, str]]) -> list[str]:

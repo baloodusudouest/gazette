@@ -578,7 +578,7 @@ def test_modele_sans_etiquette(monkeypatch):
 
 def test_lettres_trop_longues_ramenees_a_des_phrases_entieres():
     """0.24.2 : vu chez Julien le 18/11 — lettre longue écartée, rien d'utilisable. Elle garde ses premières phrases."""
-    longue = ("Depuis le jour où son ordinateur a pris place dans la cuisine, Audrey ne quitte plus sa chaise. "
+    longue = ("Depuis le jour où son ordinateur a pris place dans la cuisine, Océane ne quitte plus sa chaise. "
               "Elle affirme qu'il faut une journée entière pour trier ses onglets. " * 4)
     ls = O.lettres(f"Lettre : {longue}\nSignature : {'La chaise de la cuisine, ' * 5}\nRéponse : Courage.", "femme")
     assert ls and len(ls[0]["lettre"]) <= O.MAXI_LETTRE and ls[0]["lettre"].endswith(".")

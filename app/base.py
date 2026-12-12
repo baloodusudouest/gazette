@@ -58,6 +58,10 @@ class Base:
             CREATE TABLE IF NOT EXISTS invites (
                 sejour_id INTEGER NOT NULL REFERENCES sejours(id) ON DELETE CASCADE, nom TEXT NOT NULL,
                 personne_id INTEGER, PRIMARY KEY (sejour_id, nom));
+            -- 0.34 : numéro du prochain journal choisi (par identifiant carnet de la personne), gardé jusqu'à la
+            -- prochaine parution approuvée.
+            CREATE TABLE IF NOT EXISTS prochain_choisi (
+                carnet_id TEXT PRIMARY KEY, journal TEXT NOT NULL, numero INTEGER, le TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS ignores (
                 sorte TEXT NOT NULL, cle TEXT NOT NULL, le TEXT NOT NULL, PRIMARY KEY (sorte, cle));
             CREATE TABLE IF NOT EXISTS sources (cle TEXT PRIMARY KEY, lu_le TEXT NOT NULL, contenu TEXT NOT NULL);
@@ -119,7 +123,22 @@ class Base:
             self._c.execute("ALTER TABLE personnes ADD COLUMN dernier_avant TEXT NOT NULL DEFAULT ''")
         if "carnet_personne_id" not in colonnes:   # 0.27 : identifiant maison de carnet, reçu de Home Assistant
             self._c.execute("ALTER TABLE personnes ADD COLUMN carnet_personne_id TEXT NOT NULL DEFAULT ''")
+        for col, defaut in (("pivot_du", "''"), ("pivot_numero", "0")):   # 0.34 : le compte repart d'un numéro paru
+            if col not in colonnes:
+                self._c.execute(f"ALTER TABLE personnes ADD COLUMN {col} {'TEXT' if col == 'pivot_du' else 'INTEGER'} NOT NULL DEFAULT {defaut}")
+        colonnes = {l["name"] for l in self._c.execute("PRAGMA table_info(registre_sejours)")}
+        for col in ("repris", "test"):                # 0.34 : drapeaux de Registre 0.7, recopiés dans chaque version
+            if col not in colonnes:
+                self._c.execute(f"ALTER TABLE registre_sejours ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
+        colonnes = {l["name"] for l in self._c.execute("PRAGMA table_info(livrets)")}
+        if "registre_id" not in colonnes:             # 0.34 : identifiant Registre du séjour de la Gazette
+            self._c.execute("ALTER TABLE livrets ADD COLUMN registre_id TEXT NOT NULL DEFAULT ''")
+        colonnes = {l["name"] for l in self._c.execute("PRAGMA table_info(recidives)")}
+        if "registre_id" not in colonnes:
+            self._c.execute("ALTER TABLE recidives ADD COLUMN registre_id TEXT NOT NULL DEFAULT ''")
         colonnes = {l["name"] for l in self._c.execute("PRAGMA table_info(invites)")}
+        if "test" not in colonnes:                    # 0.34 : séjour « test » : ne compte pas pour le numéro
+            self._c.execute("ALTER TABLE invites ADD COLUMN test INTEGER NOT NULL DEFAULT 0")
         for col in ("carnet_id", "immich_id"):      # 0.27 : identifiants envoyés par la carte de réservation de HA
             if col not in colonnes:
                 self._c.execute(f"ALTER TABLE invites ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
@@ -309,11 +328,12 @@ class Base:
             for n in noms:
                 x = ids.get(n) or {}
                 cid, imm = str(x.get("personne_id") or "")[:20], str(x.get("immich_id") or "")[:80]
+                test = int(bool(x.get("test")))
                 # 0.33 : l'identifiant de carnet d'abord (Registre l'envoie), le nom ensuite
                 p = (self._c.execute("SELECT * FROM personnes WHERE carnet_personne_id = ? AND carnet_personne_id != ''",
                                      (cid,)).fetchone() if cid else None) or self.trouver(n)
-                self._c.execute("INSERT OR IGNORE INTO invites (sejour_id, nom, personne_id, carnet_id, immich_id) "
-                                "VALUES (?,?,?,?,?)", (sid, n, p["id"] if p else None, cid, imm))
+                self._c.execute("INSERT OR IGNORE INTO invites (sejour_id, nom, personne_id, carnet_id, immich_id, test) "
+                                "VALUES (?,?,?,?,?,?)", (sid, n, p["id"] if p else None, cid, imm, test))
                 if p and cid:
                     self._c.execute("UPDATE personnes SET carnet_personne_id = ? WHERE id = ? AND carnet_personne_id = ''",
                                     (cid, p["id"]))
@@ -326,21 +346,35 @@ class Base:
         return {**dict(l), "invites": json.loads(l["invites"])} if l else None
 
     def poser_registre(self, rid: str, version: int, chambre: str, arrivee: str, depart: str, etat: str,
-                       invites: list[dict]) -> None:
+                       invites: list[dict], repris: bool = False, test: bool = False) -> None:
         with self._verrou, self._c:
             self._c.execute(
-                "INSERT INTO registre_sejours (id, version, chambre, arrivee, depart, etat, invites, recu_le) "
-                "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET version = excluded.version, "
+                "INSERT INTO registre_sejours (id, version, chambre, arrivee, depart, etat, invites, recu_le, repris, test) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET version = excluded.version, "
                 "chambre = excluded.chambre, arrivee = excluded.arrivee, depart = excluded.depart, etat = excluded.etat, "
-                "invites = excluded.invites, recu_le = excluded.recu_le",
-                (rid, version, chambre, arrivee, depart, etat, json.dumps(invites, ensure_ascii=False), maintenant()))
+                "invites = excluded.invites, recu_le = excluded.recu_le, repris = excluded.repris, test = excluded.test",
+                (rid, version, chambre, arrivee, depart, etat, json.dumps(invites, ensure_ascii=False), maintenant(),
+                 int(bool(repris)), int(bool(test))))
+
+    def registres_de_personne(self, carnet_id: str = "", nom: str = "") -> list[dict]:
+        """0.34 : les séjours de Registre (repris compris, annulés exclus) où figure cet invité (identifiant carnet, sinon nom)."""
+        with self._verrou:
+            ls = self._c.execute("SELECT * FROM registre_sejours WHERE etat != 'annule' ORDER BY arrivee, id").fetchall()
+        res = []
+        for l in ls:
+            inv = json.loads(l["invites"])
+            if any((carnet_id and i.get("personne_id") == carnet_id) or (nom and cle_nom(i.get("nom", "")) == cle_nom(nom))
+                   for i in inv):
+                res.append({**dict(l), "invites": inv})
+        return res
 
     def registre_groupe(self, chambre: str, arrivee: str) -> list[dict]:
-        """Les séjours de Registre (un par lit) d'une chambre et d'une date d'arrivée, sans les annulés : ensemble, ils
+        """Les séjours de Registre (un par lit) d'une chambre et d'une date d'arrivée, sans les annulés ni les repris (0.34 : un
+        séjour repris ne crée rien) : ensemble, ils
         forment un séjour de Gazette (chambre + arrivée), chaque invité gardant sa propre Gazette."""
         with self._verrou:
             ls = self._c.execute("SELECT * FROM registre_sejours WHERE chambre = ? AND arrivee = ? AND etat != 'annule' "
-                                 "ORDER BY id", (chambre, arrivee)).fetchall()
+                                 "AND repris = 0 ORDER BY id", (chambre, arrivee)).fetchall()
         return [{**dict(l), "invites": json.loads(l["invites"])} for l in ls]
 
     def retirer_sejour(self, chambre: str, du: str) -> bool:
@@ -438,7 +472,7 @@ class Base:
             ss = [dict(l) for l in self._c.execute("SELECT * FROM sejours WHERE jusqu_au >= ? ORDER BY du", (depuis,))]
             for s in ss:
                 s["invites"] = [dict(l) for l in self._c.execute(
-                    "SELECT nom, personne_id, carnet_id, immich_id FROM invites WHERE sejour_id = ? ORDER BY nom", (s["id"],))]
+                    "SELECT nom, personne_id, carnet_id, immich_id, test FROM invites WHERE sejour_id = ? ORDER BY nom", (s["id"],))]
         return ss
 
     # ------------------------------------------------------------ 0.27 : envois vers carnet en attente
@@ -461,12 +495,39 @@ class Base:
         with self._verrou, self._c:
             self._c.execute("DELETE FROM envois_carnet WHERE methode = ? AND chemin = ?", (methode, chemin))
 
-    def sejours_de(self, pid: int) -> list[dict]:
-        """0.9 : tous les séjours connus d'une personne (passés compris), par date d'arrivée."""
+    def sejours_de(self, pid: int, comptables: bool = False) -> list[dict]:
+        """0.9 : tous les séjours connus d'une personne (passés compris), par date d'arrivée. 0.34 : `comptables` écarte
+        les séjours marqués « test » (ils ne comptent pas pour le numéro)."""
         with self._verrou:
             return [dict(l) for l in self._c.execute(
                 "SELECT DISTINCT s.du, s.jusqu_au, s.chambre FROM sejours s JOIN invites i ON i.sejour_id = s.id "
-                "WHERE i.personne_id = ? ORDER BY s.du", (pid,))]
+                f"WHERE i.personne_id = ?{' AND i.test = 0' if comptables else ''} ORDER BY s.du", (pid,))]
+
+    # ------------------------------------------------------------ 0.34 : numéro choisi, liens avec Registre
+    def choix(self, carnet_id: str) -> dict | None:
+        with self._verrou:
+            l = self._c.execute("SELECT * FROM prochain_choisi WHERE carnet_id = ?", (carnet_id,)).fetchone()
+        return dict(l) if l else None
+
+    def poser_choix(self, carnet_id: str, journal: str | None, numero: int | None) -> None:
+        with self._verrou, self._c:
+            if journal is None:
+                self._c.execute("DELETE FROM prochain_choisi WHERE carnet_id = ?", (carnet_id,))
+            else:
+                self._c.execute("INSERT INTO prochain_choisi (carnet_id, journal, numero, le) VALUES (?,?,?,?) "
+                                "ON CONFLICT(carnet_id) DO UPDATE SET journal = excluded.journal, numero = excluded.numero, "
+                                "le = excluded.le", (carnet_id, journal, numero, maintenant()))
+
+    def poser_pivot(self, pid: int, du: str, numero: int) -> None:
+        with self._verrou, self._c:
+            self._c.execute("UPDATE personnes SET pivot_du = ?, pivot_numero = ? WHERE id = ?", (du, numero, pid))
+
+    def lier_registre(self, journal: str, ident: int, rid: str) -> None:
+        with self._verrou, self._c:
+            if journal == "gazette":
+                self._c.execute("UPDATE livrets SET registre_id = ? WHERE personne_id = ? AND registre_id = ''", (rid, ident))
+            else:
+                self._c.execute("UPDATE recidives SET registre_id = ? WHERE id = ? AND registre_id = ''", (rid, ident))
 
     # ------------------------------------------------------------ 0.28 : Good Evening Europe! (Eurovision)
     _JSON_EURO = {"journal": "{}", "images": "{}", "duos": "[]", "commentaires": "[]", "refuses": "[]", "valides": "{}"}

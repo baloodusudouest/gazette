@@ -197,5 +197,5 @@ def test_prenom_perdu_remis():
 def test_elision_devant_le_prenom():
     t = "On murmure au marché qu'{prenom} aurait confondu un tracteur avec un lit."
     assert B.rendre(t, "Paul", "homme", "") == "On murmure au marché que Paul aurait confondu un tracteur avec un lit."
-    assert B.rendre(t, "Audrey", "femme", "") == "On murmure au marché qu'Audrey aurait confondu un tracteur avec un lit."
+    assert B.rendre(t, "Océane", "femme", "") == "On murmure au marché qu'Océane aurait confondu un tracteur avec un lit."
     assert B.rendre("Le chien de {prenom}", "Émile", "homme", "") == "Le chien d'Émile"
