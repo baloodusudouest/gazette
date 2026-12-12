@@ -14,6 +14,7 @@
   import { api } from '$lib/api.js'
   import { Button } from '$lib/components/ui/button/index.js'
   import FicheForm from '$lib/FicheForm.svelte'
+  import SupprimerEdition from '$lib/SupprimerEdition.svelte'
   import { dateCourte, dateLongue } from '$lib/format.js'
 
   let { onchange, ondeconnecte } = $props()
@@ -179,7 +180,8 @@
       <ul class="mt-3 grid gap-2">
         {#each t.recidives as r}
           <li class="flex items-center justify-between gap-2"><a class="underline-offset-4 hover:underline" href={'#/recidive/' + r.id}>{r.nom} · N° {r.numero}</a>
-            <span class="text-xs {r.attendu ? 'text-primary' : 'text-muted-foreground'}">{r.attendu ? 'invité attendu le ' : 'séjour du '}{dateCourte(r.sejour_du)}</span></li>
+            <span class="flex flex-wrap items-center gap-3"><span class="text-xs {r.attendu ? 'text-primary' : 'text-muted-foreground'}">{r.attendu ? 'invité attendu le ' : 'séjour du '}{dateCourte(r.sejour_du)}</span>
+              <SupprimerEdition id={r.id} nom={r.nom} numero={r.numero} retirable={r.sejour_retirable} compact onfait={lire} /></span></li>
         {/each}
       </ul>
     </section>

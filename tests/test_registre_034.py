@@ -84,15 +84,16 @@ def test_repris_n_entre_pas_dans_le_sejour_d_un_autre_lit(monter):
     assert len(main.ETAT["base"].sejours(depuis="0000")[0]["invites"]) == 1
 
 
-def test_repris_ne_defait_rien_quand_annule(monter):
-    """Un séjour repris annulé ne déclenche aucun ménage (fiche, numéro de La Récidive) : il n'a jamais rien créé."""
+def test_repris_annule_ne_fait_aucun_menage_de_fiche(monter):
+    """Un séjour repris annulé ne supprime jamais une fiche ni une Gazette ; il n'a jamais rien créé (0.34.1 : seule
+    exception, les éditions de La Récidive pas approuvées du même séjour, voir test_registre_0341)."""
     c = monter()
     pid = fiche(c)
     annonce(c, "P", 1, j(-40), j(-38), etat="termine")
-    annonce(c, "A", 1, j(10), j(12))
-    annonce(c, "R", 1, j(10), j(12), repris=True)
-    annonce(c, "R", 2, j(10), j(12), etat="annule", repris=True)
-    assert recidive_de(pid, j(10)) is not None and main.ETAT["base"].personne(pid) is not None
+    annonce(c, "R", 1, j(-400), j(-398), repris=True)
+    annonce(c, "R", 2, j(-400), j(-398), etat="annule", repris=True)
+    assert main.ETAT["base"].personne(pid) is not None
+    assert main.ETAT["base"].sejours(depuis="0000")[0]["du"] == j(-40)
 
 
 def test_repris_relie_aux_numeros_approuves(monter):
@@ -157,7 +158,7 @@ def test_rejouee_sans_effet(monter):
 
 # ---------------------------------------------------------------- test
 
-def test_test_fait_baisser_le_numero_sans_rien_supprimer(monter):
+def test_test_fait_baisser_le_numero(monter):
     c = monter()
     pid = fiche(c)
     base = main.ETAT["base"]
@@ -170,11 +171,11 @@ def test_test_fait_baisser_le_numero_sans_rien_supprimer(monter):
     # le séjour de test devient un vrai séjour : il compte, A passe au N° 3
     annonce(c, "T", 2, j(-20), j(-18), etat="termine", test=False)
     assert recidive_de(pid, j(-20))["numero"] == 2 and recidive_de(pid, j(10))["numero"] == 3
-    # et inversement : A redescend au N° 2 ; le numéro de T reste (rien n'est supprimé)
+    # et inversement : A redescend au N° 2 ; l'édition de T pas approuvée est supprimée (0.34.1), une approuvée resterait
     annonce(c, "T", 3, j(-20), j(-18), etat="termine", test=True)
     assert recidive_de(pid, j(10))["numero"] == 2
-    assert recidive_de(pid, j(-20)) is not None and len(base.recidives()) == journaux_avant + 1
-    assert base.personne(pid) is not None and len(base.sejours(depuis="0000")) == 3
+    assert recidive_de(pid, j(-20)) is None and len(base.recidives()) == journaux_avant
+    assert base.personne(pid) is not None and len(base.sejours(depuis="0000")) == 3          # séjours et fiche gardés
     # le séjour de test n'a ni Gazette ni numéro dans la réponse de lecture
     t = c.get("/registre/sejours/T/journal", headers=H).json()["invites"][0]
     assert t["journal"] == "recidive" or t["journal"] is None              # jamais une Gazette inventée

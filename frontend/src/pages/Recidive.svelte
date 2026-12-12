@@ -18,6 +18,7 @@
   import Element from '$lib/Element.svelte'
   import AutresIa from '$lib/AutresIa.svelte'
   import Relecture from '$lib/Relecture.svelte'
+  import SupprimerEdition from '$lib/SupprimerEdition.svelte'
   import { enfiler } from '$lib/fileIa.svelte.js'
   import { dateCourte, dateLongue } from '$lib/format.js'
 
@@ -355,6 +356,12 @@
     </p>
   {/if}
   {#if message}<p class="mb-4 rounded-xl border px-4 py-2 text-sm" role="status">{message}</p>{/if}
+  {#if ed.etat !== 'approuve' && !ed.essai}
+    <div class="mb-4 flex flex-wrap items-center justify-end gap-2">
+      <SupprimerEdition {id} nom={d.personne.nom} numero={ed.numero_main || ed.numero} retirable={d.sejour_retirable}
+                        onfait={() => { location.hash = '#/a-traiter'; onchange?.() }} />
+    </div>
+  {/if}
   {#if ed.erreur}<p class="mb-4 rounded-xl border border-destructive/60 px-4 py-2 text-sm text-destructive" role="alert">{ed.erreur}</p>{/if}
   {#if ed.etat === 'vide'}
     <p class="mb-4 rounded-xl border px-4 py-2 text-sm">Aucune photo de {d.personne.prenom || d.personne.nom} depuis le séjour précédent : ce séjour garde la <a class="underline" href={'#/livret/' + d.personne.id}>Gazette</a>.</p>

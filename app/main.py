@@ -305,12 +305,12 @@ def _consommer_choix(p: dict, du: str, numero: int, avec_pivot: bool = True) -> 
                                   f"retiré à la parution : le compte repart du numéro paru ({numero})")
 
 
-def _rafraichir_numeros(pid: int) -> None:
+def _rafraichir_numeros(pid: int, sauf: str = "") -> None:
     """Après un « test » ou un numéro choisi : le numéro des journaux à venir pas encore approuvés est recalculé (jamais
     celui d'un séjour « test », jamais un journal approuvé)."""
     base: Base = ETAT["base"]
     for s in _sejours_de(pid):
-        if any(i["personne_id"] == pid and i["test"] for i in s["invites"]):
+        if s["du"] == sauf or any(i["personne_id"] == pid and i["test"] for i in s["invites"]):
             continue
         ed = base.recidive_de(pid, s["du"])
         if ed and ed["etat"] == "approuve":
@@ -1371,7 +1371,106 @@ def edition(rid: int):
             "indices_carnet": "" if _fiche_ia(p) else (_contact(p).get("journaux") or ""),       # 0.23 : fiche complète
             "fiche_complete": bool(_fiche_ia(p)), "deja_paru": _deja_paru(p["id"], rid), "macarons": R.MACARONS, "rumeurs_maxi": R.RUMEURS, "lettres_maxi": R.LETTRES,
             "signe": R.signe(p.get("naissance", ""))[0], "cadrages": R.CADRAGES,
-            "ia": {**_ia_etat(), "maxi": MAXI_TITRE}}
+            "ia": {**_ia_etat(), "maxi": MAXI_TITRE},
+            "sejour_retirable": _sejour_retirable(ed) if ed["etat"] != "approuve" and not ed.get("essai") else None}
+
+
+def _sejour_de_edition(ed: dict) -> dict | None:
+    """Le séjour de Gazette (chambre + arrivée) que porte cette édition : même arrivée, la personne parmi les invités."""
+    return next((x for x in ETAT["base"].sejours(depuis="0000")
+                 if x["du"] == ed["sejour_du"] and any(i["personne_id"] == ed["personne_id"] for i in x["invites"])), None)
+
+
+def _sejour_retirable(ed: dict) -> dict | None:
+    """0.34.1 : le séjour de cette édition peut-il être retiré avec elle (même passé) ? Pas s'il reste une édition de La
+    Récidive approuvée de ce séjour, ni une Gazette approuvée qui est le premier séjour d'un invité."""
+    base: Base = ETAT["base"]
+    s = _sejour_de_edition(ed)
+    if not s:
+        return None
+    raison = ""
+    for i in s["invites"]:
+        if not i["personne_id"]:
+            continue
+        r = base.recidive_de(i["personne_id"], s["du"])
+        if r and r["id"] != ed["id"] and r["etat"] == "approuve":
+            raison = "un numéro de La Récidive approuvé existe pour ce séjour"
+        lv, q = base.livret(i["personne_id"]), base.personne(i["personne_id"])
+        if lv and lv["etat"] == "approuve" and q and _numero_et_precedent(q, s["du"])[0] < 2:    # séjour de la Gazette
+            raison = "une Gazette approuvée existe pour ce séjour"
+    return {"id": s["id"], "chambre": s["chambre"], "du": s["du"], "jusqu_au": s["jusqu_au"],
+            "possible": not raison, "raison": raison, "noms": [i["nom"] for i in s["invites"]]}
+
+
+@app.delete("/api/recidives/{rid}")
+def supprimer_edition(rid: int, corps: dict | None = Body(None)):
+    """0.34.1 : supprime une édition de La Récidive PAS approuvée (jamais une approuvée : 409), par exemple le doublon d'un
+    séjour saisi d'abord aux mauvaises dates dans HA. Confirmation exigée côté serveur ({"confirmation": true}) ; copie de
+    la base avant. `retirer_sejour: true` retire aussi le séjour, même passé (seule exception au 409 « a commencé »),
+    seulement s'il ne porte aucun journal approuvé ; même ménage que l'annulation (une fiche qui garde un journal
+    approuvé n'est jamais supprimée). Les numéros à venir de la personne se recalculent."""
+    base: Base = ETAT["base"]
+    if not isinstance(corps, dict) or corps.get("confirmation") is not True:
+        raise HTTPException(400, "Suppression non confirmée : envoyer {\"confirmation\": true}.")
+    ed, p = _edition_ou_404(rid)
+    if ed.get("essai"):
+        raise HTTPException(409, "C'est une édition d'essai : « Supprimer l'essai » (Réglages › Simuler).")
+    if ed["etat"] == "approuve":
+        raise HTTPException(409, "Cette édition est approuvée : elle ne se supprime jamais d'ici.")
+    voulu = corps.get("retirer_sejour") is True
+    ret = _sejour_retirable(ed) if voulu else None
+    if voulu and not ret:
+        raise HTTPException(409, "Aucun séjour de Gazette ne porte cette édition : rien à retirer.")
+    if voulu and not ret["possible"]:
+        raise HTTPException(409, f"Le séjour ne se retire pas : {ret['raison']}.")
+    base.copie(ETAT["cfg"].data / "sauvegardes", f"gazette-{maintenant()[:19].replace(':', '-')}-avant-suppression-edition.db")
+    du = ed["sejour_du"]
+    pids = {p["id"]}
+    sejours_avant = _sejours_de_chambre(ret["chambre"]) if voulu else {}
+    base.supprimer_recidive(rid)
+    base.noter("recidive", p["id"], f"édition N° {ed['numero_main'] or ed['numero']} du séjour du {du} supprimée à la main")
+    if voulu:
+        s = next(x for x in base.sejours(depuis="0000") if x["id"] == ret["id"])
+        pids |= {i["personne_id"] for i in s["invites"] if i["personne_id"]}
+        for pid in pids:                          # aucune n'est approuvée (contrôlé plus haut)
+            base.supprimer_recidive_du_sejour(pid, du)
+        base.supprimer_sejour(s["id"])
+        base.noter("sejour", None, f"séjour du {du} ({s['chambre']}) retiré à la main avec l'édition en double")
+        for pid in pids:
+            if (q := base.personne(pid)):
+                _menage_sans_sejour(q, du, s["chambre"])
+        _sejours_vers_carnet(s["chambre"], sejours_avant)
+    for pid in pids:
+        if base.personne(pid):
+            _rafraichir_numeros(pid, sauf=du)
+    return {"ok": True, "sejour_retire": voulu}
+
+
+def _retirer_editions_registre(invites: list[dict], arrivee: str, rid: str, pourquoi: str) -> list[str]:
+    """0.34.1 : une annonce de Registre (repris ou non) passe le séjour à `annule` ou `test` : les éditions de La Récidive
+    PAS approuvées de ce séjour (même personne et même arrivée, ou identifiant Registre relié) sont supprimées. Jamais
+    une édition approuvée, jamais une Gazette. Copie de la base avant, une ligne de journal par édition."""
+    base: Base = ETAT["base"]
+    trouvees = []
+    for inv in invites:
+        p = _fiche_d_invite(inv)
+        if not p:
+            continue
+        for ed in base.recidives(p["id"]):
+            if ed["etat"] != "approuve" and (ed["sejour_du"] == arrivee or ed.get("registre_id") == rid):
+                trouvees.append((p, ed))
+    if not trouvees:
+        return []
+    base.copie(ETAT["cfg"].data / "sauvegardes", f"gazette-{maintenant()[:19].replace(':', '-')}-avant-registre-{pourquoi}.db")
+    faits = []
+    for p, ed in trouvees:
+        base.supprimer_recidive(ed["id"])
+        base.noter("recidive", p["id"], f"édition N° {ed['numero_main'] or ed['numero']} du séjour du {ed['sejour_du']} "
+                                        f"supprimée : séjour {rid} passé à « {pourquoi} » dans Registre")
+        faits.append(f"{p['nom']} ({ed['sejour_du']})")
+    for p, ed in trouvees:
+        _rafraichir_numeros(p["id"], sauf=ed["sejour_du"])
+    return faits
 
 
 @app.put("/api/recidives/{rid}")
@@ -2303,7 +2402,8 @@ def a_traiter() -> dict:
             erreurs.append({"id": ed["personne_id"], "nom": nom, "erreur": ed["erreur"], "recidive": ed["id"]})
         if ed["etat"] == "a_relire":
             recidives.append({"id": ed["id"], "personne_id": ed["personne_id"], "nom": nom, "attendu": attendu,
-                              "numero": ed["numero_main"] or ed["numero"], "sejour_du": ed["sejour_du"]})
+                              "numero": ed["numero_main"] or ed["numero"], "sejour_du": ed["sejour_du"],
+                              "sejour_retirable": _sejour_retirable(ed)})
         cle = str(ed["personne_id"])
         if ed["manque_scandale"] and ed["etat"] == "a_relire" and cle not in ign_scandales:
             scandales.append({"id": ed["id"], "personne_id": ed["personne_id"], "nom": nom, "cle": cle,
@@ -3274,7 +3374,15 @@ def registre_sejour(rid: str, request: Request, corps: dict = Body(...)):
                                      f"version est gardée")
         repris = bool(ancien["repris"])
     if ancien and ancien["etat"] in ("annule", "termine") and etat != ancien["etat"]:
-        etat = ancien["etat"]                              # jamais rouvert
+        if not (repris and ancien["etat"] == "termine" and etat == "annule"):
+            etat = ancien["etat"]                          # jamais rouvert
+        # 0.34.1 : exception de Registre 0.7.1 (« N'a pas eu lieu » sur un séjour repris) : terminé → annulé accepté
+    # 0.34.1 : annulé ou passé à « test » : les éditions de La Récidive pas approuvées de ce séjour partent (seule exception à
+    # « aucun effet de bord » d'un séjour repris). Une version rejouée est sortie plus haut : sans effet.
+    if etat == "annule" and not (ancien and ancien["etat"] == "annule"):
+        _retirer_editions_registre(invites, du.isoformat(), rid, "annulé")
+    elif test and not (ancien and ancien["test"]):
+        _retirer_editions_registre(invites, du.isoformat(), rid, "test")
     if repris:
         # 0.34 : séjour repris des calendriers de HA : AUCUN effet de bord (ni fiche, ni journal, ni ménage, ni
         # numérotation). On range l'identifiant et on le relie aux journaux approuvés déjà connus.
@@ -3539,18 +3647,28 @@ def _apres_annulation(chambre: str, avant: set[tuple[int, str]]) -> list[str]:
             copie_faite = True
         if base.supprimer_recidive_du_sejour(pid, du):
             base.noter("recidive", pid, f"séjour du {du} annulé ({chambre}) : numéro de La Récidive supprimé")
-        if not base.sejours_de(pid):
-            lv = base.livret(pid)
-            if lv and lv["etat"] == "approuve":
-                base.noter("livret", pid, f"séjour du {du} annulé ({chambre}) : Gazette approuvée gardée")
-            elif base.recidives(pid) or (p.get("sejours_avant") or 0):
-                base.remettre_livret(pid)
-                base.noter("livret", pid, f"séjour du {du} annulé ({chambre}) : Gazette remise à zéro (fiche gardée)")
-            else:                                          # 0.31.4 : plus aucun séjour : la fiche part avec sa Gazette
-                base.supprimer_personne(pid)
-                base.noter("fiche", None, f"{p['nom']} : séjour du {du} annulé ({chambre}) : fiche et Gazette supprimées")
+        _menage_sans_sejour(p, du, chambre)
         annules.append(f"{p['nom']} ({du})")
     return annules
+
+
+def _menage_sans_sejour(p: dict, du: str, chambre: str) -> None:
+    """Plus aucun séjour pour cette personne (séjour annulé ou retiré) : Gazette approuvée gardée ; sinon fiche gardée si
+    elle a un numéro de La Récidive ou des séjours d'avant Gazette (Gazette remise à zéro) ; sinon fiche et Gazette
+    supprimées. Jamais une fiche qui porte un journal approuvé (Gazette ou La Récidive)."""
+    base: Base = ETAT["base"]
+    pid = p["id"]
+    if base.sejours_de(pid):
+        return
+    lv = base.livret(pid)
+    if lv and lv["etat"] == "approuve":
+        base.noter("livret", pid, f"séjour du {du} annulé ({chambre}) : Gazette approuvée gardée")
+    elif base.recidives(pid) or (p.get("sejours_avant") or 0):
+        base.remettre_livret(pid)
+        base.noter("livret", pid, f"séjour du {du} annulé ({chambre}) : Gazette remise à zéro (fiche gardée)")
+    else:                                          # 0.31.4 : plus aucun séjour : la fiche part avec sa Gazette
+        base.supprimer_personne(pid)
+        base.noter("fiche", None, f"{p['nom']} : séjour du {du} annulé ({chambre}) : fiche et Gazette supprimées")
 
 
 def _menage_remises_a_zero() -> list[str]:

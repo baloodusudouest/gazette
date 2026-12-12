@@ -156,6 +156,25 @@ def test_la_recidive(navigateur, adresse, taille):
 
 
 @pytest.mark.parametrize("taille", TAILLES)
+def test_supprimer_cette_edition_0341(navigateur, adresse, taille):
+    """0.34.1 : « Supprimer cette édition » demande une confirmation explicite (case « Retirer aussi le séjour » si le séjour
+    ne porte aucun journal approuvé) ; ici on annule, la démo reste intacte."""
+    page, erreurs = ouvrir(navigateur, adresse, taille)
+    page.get_by_text("La Récidive N° 2").first.wait_for()
+    page.locator("a[href^='#/recidive/']").first.click()
+    page.get_by_role("heading", name="Lou Martin").wait_for()
+    page.get_by_role("button", name="Supprimer cette édition").click()
+    boite = page.get_by_role("alertdialog", name="Supprimer cette édition")
+    boite.wait_for()
+    assert "Une copie de la base est faite avant" in boite.inner_text()
+    boite.get_by_role("button", name="Oui, supprimer").wait_for()
+    sans_debordement(page)
+    boite.get_by_role("button", name="Annuler").click()
+    page.get_by_role("button", name="Supprimer cette édition").wait_for()
+    assert erreurs == []
+
+
+@pytest.mark.parametrize("taille", TAILLES)
 def test_titres_proposes_par_l_ia(navigateur, adresse, taille):
     """0.9.1 : décrire la photo de la une, demander 5 titres, en choisir un."""
     page, erreurs = ouvrir(navigateur, adresse, taille)

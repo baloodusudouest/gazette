@@ -2,6 +2,15 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.34.1 (12 décembre 2026)** : « Supprimer cette édition » (édition de La Récidive pas approuvée, avec case pour retirer aussi le séjour) ; une annonce Registre `annule` ou `test` supprime les éditions pas approuvées du séjour. Jamais essayé sur la vraie installation.
+
+## Changement (12/12/2026) — 0.34.1 : édition en double
+- `main.py` : `_sejour_de_edition`, `_sejour_retirable(ed)` (possible sauf édition approuvée du séjour ou Gazette approuvée de son premier séjour), `DELETE /api/recidives/{rid}` (`supprimer_edition`), `_retirer_editions_registre` (appelée par `registre_sejour` avant la branche `repris`, seulement à la transition vers `annule` / `test` ; une version rejouée est sortie avant), `_menage_sans_sejour` (extrait de `_apres_annulation`), `_rafraichir_numeros(pid, sauf=)`. `GET /api/recidives/{id}` et À traiter portent `sejour_retirable`.
+- Écran : `lib/SupprimerEdition.svelte` (confirmation en place, case « Retirer aussi le séjour »), montée dans `Recidive.svelte` et `ATraiter.svelte`. Pas compilée ici (pas de node) : à vérifier par la CI.
+- Tests : `tests/test_registre_0341.py`, `test_ecran.py::test_supprimer_cette_edition_0341`.
+- **Geste à faire chez Julien** : supprimer l'édition « La Récidive N° 3 » en double (séjour du 7 déc., à relire) — À traiter › « La Récidive : éditions à relire » › « Supprimer », cocher « Retirer aussi le séjour du 7 déc. » ; l'édition approuvée (10 au 11/12, Paperless) n'est pas touchée.
+- **Jamais essayé sur la vraie installation** : le bouton et la case (interface non compilée ici), le retrait d'un séjour passé issu de HA, l'effet sur les vrais numéros à venir.
+
 > **0.34.0 (12 décembre 2026)** : Registre 0.7 — séjours `repris` (aucun effet de bord, liés aux journaux approuvés), séjours `test` (hors du compte), numéro du prochain journal choisi, journaux parus, `capacites` dans `/health`. Jamais essayé sur la vraie installation.
 
 ## Changement (12/12/2026) — 0.34.0 : contrat Registre 0.7
