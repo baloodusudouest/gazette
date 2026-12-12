@@ -2,6 +2,8 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.33.1 (12 décembre 2026)** : texte d'impression sans « à venir » ; garde du socle 0.12.5, une adresse `/api`, `/ha`, `/externe` inconnue répond 404 (audit « 20 signes »). Jamais essayé sur la vraie installation.
+
 ## État (11/12/2026) — 0.33.0 : séjours de Registre. Jamais essayé sur la vraie installation.
 
 ## Changement (11/12/2026) — 0.33.0 : Registre

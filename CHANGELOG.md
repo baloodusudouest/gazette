@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.33.1 — 12 décembre 2026 (texte d'impression ; adresses inconnues : 404)
+- **Réglages** (audit « 20 signes » du 12/12/2026) : « Impression : à venir (temps 3) » devient ce qui marche aujourd'hui (« chaque numéro se télécharge en PDF, à imprimer depuis ton ordinateur »). L'impression directe reste au programme (temps 3), sans promesse à l'écran.
+- **Garde du socle 0.12.5** (audit « 20 signes » du 12/12/2026) : `/api/…`, `/ha/…` ou `/externe/…` inconnue répond 404 en JSON « Adresse inconnue. » au lieu de la page d'accueil en 200 (l'écran restait sur « Lecture… »). Test `tests/test_adresses_inconnues.py`. **Jamais essayé sur la vraie installation.**
+
 ## 0.33.0 — 11 décembre 2026 (les séjours viennent de Registre)
 - **Choix de Julien du 11/12/2026 : bascule directe.** Les séjours arrivent de Registre : `PUT /registre/sejours/{id}` (jeton commun `MAISON_JETON`), un séjour = un lit (chambre, arrivée, départ, état, invités avec leur identifiant carnet), réponse `{"version_recue"}`. Une version déjà reçue ne change rien ; un séjour annulé ou terminé ne se rouvre jamais.
 - **Une Gazette par personne, comme avant** : les lits d'une même chambre et d'une même arrivée forment un séjour de Gazette ; chaque invité garde sa Gazette (premier séjour) ou son numéro de La Récidive (séjours suivants).
