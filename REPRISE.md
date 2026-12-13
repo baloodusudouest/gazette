@@ -2,6 +2,16 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.35.0 (13 décembre 2026)** : contrat 4 — « À traiter » lu par l'Anneau (`GET /api/maison/a-traiter`, maison.py 0.12.0). Jamais essayé sur la vraie installation.
+
+## État (13/12/2026) — 0.35.0 : contrat 4, nombres « À traiter » lus par l'Anneau. Jamais essayé sur la vraie installation.
+
+## Changement (13/12/2026) — 0.35.0 : contrat 4
+- `main.py` : `TUILES_A_TRAITER` (id du DOM, clé de `a_traiter()`, libellé), `_tuiles_a_traiter()` (même calcul que `route_a_traiter`, y compris `relire_douze_points()`), `A_TRAITER = maison.monter_a_traiter(...)` juste après `monter_services`, middleware `_oublier_a_traiter` (POST/PUT/PATCH/DELETE réussis → `A_TRAITER.oublier()`). Si une tuile est ajoutée à l'écran, l'ajouter à `TUILES_A_TRAITER` (id = clé avec tirets).
+- Écran : `ATraiter.svelte` (id sur chaque tuile, `<AllerALaTuile>`, `?tuile=` ouvre la liste) ; `App.svelte` ignore ce qui suit « ? » dans l'adresse.
+- Tests : `tests/test_a_traiter.py`, `test_ecran.py::test_a_traiter_ouvert_sur_une_tuile_par_l_anneau`.
+- **Jamais essayé sur la vraie installation** : la lecture par le vrai Anneau (clé `ANNEAU_CLE`), le défilement sur la tuile depuis l'Anneau.
+
 > **0.34.1 (12 décembre 2026)** : « Supprimer cette édition » (édition de La Récidive pas approuvée, avec case pour retirer aussi le séjour) ; une annonce Registre `annule` ou `test` supprime les éditions pas approuvées du séjour. Jamais essayé sur la vraie installation.
 
 ## Changement (12/12/2026) — 0.34.1 : édition en double

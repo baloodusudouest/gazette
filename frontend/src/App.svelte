@@ -47,7 +47,9 @@
     // 0.23 : fiche complète d'une personne (#/fiche/<id>?retour=recidive/<id>)
     const f = h.match(/^fiche\/(\d+)(?:\?retour=([\w/-]+))?/)
     if (f) return { page: 'fiche', id: +f[1], retour: f[2] ?? '' }
-    return { page: onglets.some((o) => o.page === h) ? h : 'livrets' }
+    // 0.35 : « #/a-traiter?tuile=<id> » (l'Anneau) ouvre l'écran « À traiter » : ce qui suit « ? » est ignoré
+    const page = h.split('?')[0]
+    return { page: onglets.some((o) => o.page === page) ? page : 'livrets' }
   }
 
   async function verifier() {

@@ -16,6 +16,7 @@
   import FicheForm from '$lib/FicheForm.svelte'
   import SupprimerEdition from '$lib/SupprimerEdition.svelte'
   import { dateCourte, dateLongue } from '$lib/format.js'
+  import AllerALaTuile from '$lib/services/AllerALaTuile.svelte'
 
   let { onchange, ondeconnecte } = $props()
   let t = $state(null)
@@ -26,12 +27,19 @@
   async function lire() {
     try {
       t = await api.get('/api/a-traiter')
-      if (!choisi) choisi = ['fiches', 'dates', 'anniversaires', 'recidives', 'eurovisions', 'eurovision_versions', 'relire', 'scandales', 'sans_scandale', 'erreurs'].find((k) => t[k]?.length) ?? null
+      if (!choisi) choisi = tuileVoulue(t) ?? ['fiches', 'dates', 'anniversaires', 'recidives', 'eurovisions', 'eurovision_versions', 'relire', 'scandales', 'sans_scandale', 'erreurs'].find((k) => t[k]?.length) ?? null
       onchange?.()
     } catch (err) {
       if (err.statut === 401) ondeconnecte?.()
       else message = err.message
     }
+  }
+  // 0.35 : « #/a-traiter?tuile=<id> » ouvre la liste de cette tuile (l'id du DOM est la clé, tirets pour les soulignés)
+  function tuileVoulue(d) {
+    const h = window.location.hash
+    const v = new URLSearchParams(h.slice(h.indexOf('?') + 1)).get('tuile')
+    const cle = h.includes('?') && v ? v.replace(/-/g, '_') : ''
+    return cle && d[cle]?.length ? cle : null
   }
   async function creer(f) {
     const r = await api.post('/api/personnes', f)
@@ -81,12 +89,14 @@
 
 {#if message}<p class="mb-4 rounded-xl border px-4 py-2 text-sm" role="status">{message}</p>{/if}
 
+<AllerALaTuile pret={t != null} />
+
 {#if t}
   <div class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" role="group" aria-label="Tuiles">
     {#each tuiles as tu}
       {@const Icone = tu.icone}
       {#if t[tu.cle]?.length}
-        <button type="button" aria-pressed={choisi === tu.cle} onclick={() => (choisi = tu.cle)}
+        <button type="button" id={tu.cle.replace(/_/g, '-')} aria-pressed={choisi === tu.cle} onclick={() => (choisi = tu.cle)}
                 class="flex min-h-28 flex-col gap-1 rounded-2xl border bg-card p-4 text-left transition-colors hover:border-primary aria-pressed:border-primary">
           <span class="flex items-start justify-between"><Icone class="size-6 text-primary" aria-hidden="true" /><span class="chiffre text-3xl">{t[tu.cle].length}</span></span>
           <span class="font-medium">{tu.nom}</span>

@@ -580,3 +580,14 @@ def test_bandeau_filtre_incomplet_0315(navigateur, adresse, taille):
     bandeau.get_by_role("button", name="fermer").click()
     assert page.get_by_role("alert").filter(has_text="Filtre des sujets interdits incomplet").count() == 0
     assert erreurs == []
+
+
+@pytest.mark.parametrize("taille", TAILLES)
+def test_a_traiter_ouvert_sur_une_tuile_par_l_anneau(navigateur, adresse, taille):
+    """Contrat 4 : « #/a-traiter?tuile=<id> » ouvre l'écran « À traiter », la tuile existe, aucune erreur de page."""
+    page, erreurs = ouvrir(navigateur, adresse, taille, "#/a-traiter?tuile=anniversaires")
+    page.get_by_role("heading", name="À traiter", exact=True).wait_for()
+    page.locator("#anniversaires").wait_for()
+    page.get_by_text("Ajouter au mot des hôtes").first.wait_for()       # la liste de la tuile est ouverte
+    sans_debordement(page)
+    assert erreurs == []

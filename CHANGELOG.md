@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.35.0 — 13 décembre 2026 (contrat 4 : nombres « À traiter » lus par l'Anneau ; maison.py 0.12.0)
+- **`GET /api/maison/a-traiter`** (session de l'appli ou `ANNEAU_CLE`, jamais le jeton commun) : une tuile par tuile de l'écran « À traiter », avec le même calcul que l'écran (`_tuiles_a_traiter` relit `a_traiter()`), gardé 60 s. Tuiles publiées (id → libellé) : `fiches` « Invités sans fiche », `dates` « Dates à vérifier », `anniversaires` « Anniversaires proches », `recidives` « Récidives à relire », `eurovisions` « Good Evening Europe! », `eurovision-versions` « Nouvelle version du résultat », `relire` « Livrets à relire », `scandales` « Photos scandale à trouver », `sans-scandale` « Aucune photo scandale », `erreurs` « Préparations en échec ». Libellés génériques, jamais un nom de personne.
+- Tout geste d'écriture réussi (POST/PUT/PATCH/DELETE : écran, annonce de Registre ou de HA) fait oublier le calcul gardé (`A_TRAITER.oublier()`, middleware unique) : l'Anneau voit le nouveau nombre à sa lecture suivante.
+- Écran « À traiter » : chaque tuile porte son `id` ; `<AllerALaTuile>` défile jusqu'à la tuile ; `#/a-traiter?tuile=<id>` ouvre aussi la liste de cette tuile. Le routeur ignore ce qui suit « ? ».
+- Socle : `maison.py` 0.11.1 → 0.12.0 (fonctions ajoutées), `AllerALaTuile.svelte` ajouté. Tests : `tests/test_a_traiter.py` (5), un test d'écran (`test_a_traiter_ouvert_sur_une_tuile_par_l_anneau`). **Jamais essayé sur la vraie installation.**
+
 ## 0.34.1 — 12 décembre 2026 (supprimer une édition en double ; Registre `annule` / `test` retire les éditions pas approuvées)
 - **Cas réel** : une invitée avait deux « La Récidive N° 3 », l'une approuvée (séjour du 10 au 11/12, rangée dans Paperless), l'autre « à relire » pour un séjour du 7 déc. qui était le même séjour saisi d'abord aux mauvaises dates dans HA. « Séjour annulé » refusait (409, le séjour a commencé) et aucun bouton ne supprimait une édition.
 - **Bouton « Supprimer cette édition »** (page de l'édition et ligne de À traiter › « La Récidive : éditions à relire »), `DELETE /api/recidives/{id}` : confirmation explicite (côté serveur `{"confirmation": true}`), copie de la base avant, ligne au journal. Une édition approuvée ne se supprime jamais (409) ; une édition d'essai non plus (409, « Supprimer l'essai »).

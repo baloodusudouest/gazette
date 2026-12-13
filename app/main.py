@@ -2452,6 +2452,29 @@ def route_a_traiter():
     return a_traiter()
 
 
+# 0.35 (contrat 4) : une tuile de l'écran « À traiter » = une liste de a_traiter() ; (id du DOM, clé de la liste, libellé).
+# Libellés génériques, jamais un nom de personne ; mêmes ids que les tuiles de ATraiter.svelte.
+TUILES_A_TRAITER = [
+    ("fiches", "fiches", "Invités sans fiche"),
+    ("dates", "dates", "Dates à vérifier"),
+    ("anniversaires", "anniversaires", "Anniversaires proches"),
+    ("recidives", "recidives", "Récidives à relire"),
+    ("eurovisions", "eurovisions", "Good Evening Europe!"),
+    ("eurovision-versions", "eurovision_versions", "Nouvelle version du résultat"),
+    ("relire", "relire", "Livrets à relire"),
+    ("scandales", "scandales", "Photos scandale à trouver"),
+    ("sans-scandale", "sans_scandale", "Aucune photo scandale"),
+    ("erreurs", "erreurs", "Préparations en échec"),
+]
+
+
+def _tuiles_a_traiter() -> list[dict]:
+    """Le même calcul que l'écran (route_a_traiter), une entrée par tuile, avec le nombre de sa liste."""
+    relire_douze_points()
+    t = a_traiter()
+    return [{"id": i, "nom": nom, "nombre": len(t.get(cle) or [])} for i, cle, nom in TUILES_A_TRAITER]
+
+
 @app.post("/api/a-traiter/ignorer")
 def ignorer(corps: dict = Body(...)):
     sorte = corps.get("sorte")
@@ -3009,6 +3032,20 @@ SERVICES.ajouter(
     derniere_ecriture=lambda: ETAT["paperless_file"].resume()["dernier_range"] if "paperless_file" in ETAT else None)
 # Monté APRÈS la garde (seul @app.middleware de Gazette, plus haut) : le dernier middleware ajouté passe en premier.
 maison.monter_services(app, SERVICES, lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies))
+# Contrat 4 (socle 0.12.0) : les nombres de l'écran « À traiter » lus par l'Anneau (même session, après la garde).
+A_TRAITER = maison.monter_a_traiter(app, _tuiles_a_traiter,
+                                    lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies),
+                                    lien="#/a-traiter")
+
+
+@app.middleware("http")
+async def _oublier_a_traiter(request: Request, appel):
+    """Un geste d'écriture réussi (route de l'écran ou annonce de Registre) peut changer l'« À traiter » : le calcul gardé
+    est oublié, l'Anneau voit le nouveau nombre à sa prochaine lecture."""
+    reponse = await appel(request)
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and reponse.status_code < 400:
+        A_TRAITER.oublier()
+    return reponse
 
 
 # ---------------------------------------------------------------- 0.30 : Réglages › Paperless
