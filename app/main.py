@@ -2280,27 +2280,47 @@ def supprimer_essai(journal_: str, ident: int):
     return {"ok": True}
 
 
+def _sejour_registre(p: dict, du: str, registre_id: str = "") -> dict | None:
+    """0.35.1 : le séjour de Registre d'un journal approuvé dont Gazette n'a plus le séjour (séjour repris de HA : Registre
+    ne crée rien dans Gazette ; ancien séjour de HA déplacé ou remplacé). Identifiant relié d'abord, sinon même personne
+    et même arrivée ; jamais un séjour annulé. Rendu au format d'un séjour de Gazette (départ inclus de Registre)."""
+    base: Base = ETAT["base"]
+    r = base.registre_sejour(registre_id) if registre_id else None
+    if not r or r["etat"] == "annule":
+        r = _registre_pour(base.registres_de_personne(p.get("carnet_personne_id") or "", p["nom"]), du, None)
+    return {"du": r["arrivee"], "jusqu_au": r["depart"], "chambre": r["chambre"]} if r else None
+
+
 def _archives() -> list[dict]:
     """0.20 : les numéros approuvés dont le séjour est fini — la Gazette du premier séjour, chaque Récidive — du plus
-    récent au plus ancien. Ils quittent la liste Livrets."""
+    récent au plus ancien. Ils quittent la liste Livrets.
+    0.35.1 : séjour absent de Gazette (repris par Registre, ou retiré par l'ancienne voie de HA) : on prend celui de
+    Registre (`_sejour_registre`) ; une Récidive sans aucun séjour connu prend la date de son édition (séjour d'un jour)."""
     base: Base = ETAT["base"]
     auj = date.today().isoformat()
     res = []
     for p in base.personnes():
         lv = base.livret(p["id"]) or {}
+        if lv.get("etat") != "approuve":
+            continue
         sej = base.sejours_de(p["id"])
-        if lv.get("etat") == "approuve" and sej and sej[0]["jusqu_au"] < auj:
+        s = sej[0] if sej else _sejour_registre(p, "", lv.get("registre_id") or "")
+        if s and s["jusqu_au"] < auj:
             res.append({"journal": "gazette", "id": p["id"], "personne_id": p["id"], "nom": p["nom"], "numero": 1,
-                        "sejour": sej[0], "approuve_le": lv.get("approuve_le", ""),
+                        "sejour": s, "approuve_le": lv.get("approuve_le", ""),
                         "titre": ((lv.get("contenu") or {}).get("une") or {}).get("titre", ""), "lien": f"#/livret/{p['id']}",
                         "pdf": f"/api/livrets/{p['id']}/pdf"})
     for ed in base.recidives():
         if ed["etat"] != "approuve":
             continue
+        p = base.personne(ed["personne_id"]) or {"nom": "?"}
         s = next((x for x in base.sejours_de(ed["personne_id"]) if x["du"] == ed["sejour_du"]), None)
+        if not s and "id" in p:
+            s = _sejour_registre(p, ed["sejour_du"], ed.get("registre_id") or "")
+        if not s and ed["sejour_du"]:
+            s = {"du": ed["sejour_du"], "jusqu_au": ed["sejour_du"], "chambre": ""}
         if not s or s["jusqu_au"] >= auj:
             continue
-        p = base.personne(ed["personne_id"]) or {"nom": "?"}
         res.append({"journal": "recidive", "id": ed["id"], "personne_id": ed["personne_id"], "nom": p["nom"],
                     "numero": ed["numero_main"] or ed["numero"], "sejour": s, "approuve_le": ed["approuve_le"],
                     "titre": ed.get("titre_une") or R.titre_une(p["nom"]), "lien": f"#/recidive/{ed['id']}",

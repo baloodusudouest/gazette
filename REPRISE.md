@@ -2,6 +2,15 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.35.1 (17 décembre 2026)** : Archives — un numéro approuvé dont Gazette n'a plus le séjour (repris par Registre, ou retiré par l'ancienne voie de HA) passe aux Archives d'après le séjour de Registre, sinon la date de l'édition. Jamais essayé sur la vraie installation.
+
+## État (17/12/2026) — 0.35.1 : Archives avec séjour de Registre. Jamais essayé sur la vraie installation.
+
+## Changement (17/12/2026) — 0.35.1 : Archives
+- `main.py` : `_sejour_registre(p, du, registre_id)` (Registre relié d'abord, sinon `registres_de_personne` + `_registre_pour` à l'arrivée seule ; annulé jamais) ; `_archives` s'en sert pour la Gazette (fiche sans séjour de Gazette) et pour chaque Récidive (séjour absent), puis, pour une Récidive, la date de l'édition (`sejour_du` comme début et fin).
+- Tests : `tests/test_archives_0351.py`.
+- **Jamais essayé sur la vraie installation** : la Récidive réelle qui restait dans Livrets doit passer aux Archives dès la mise à jour (rien à faire) ; son rangement dans Paperless suit les règles habituelles des Archives.
+
 > **0.35.0 (13 décembre 2026)** : contrat 4 — « À traiter » lu par l'Anneau (`GET /api/maison/a-traiter`, maison.py 0.12.0). Jamais essayé sur la vraie installation.
 
 ## État (13/12/2026) — 0.35.0 : contrat 4, nombres « À traiter » lus par l'Anneau. Jamais essayé sur la vraie installation.

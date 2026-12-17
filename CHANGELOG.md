@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.35.1 — 17 décembre 2026 (Archives : numéro approuvé dont Gazette n'a plus le séjour)
+- **Cas réel** : une La Récidive N° 2 approuvée (séjour du 7 au 8/12, fini) restait dans Livrets. Son séjour n'existait plus dans Gazette : l'ancienne voie de HA l'avait remplacé (même chambre, autre réservation saisie aux mauvaises dates), et Registre l'a ensuite annoncé en `repris`, qui ne crée rien dans Gazette (0.34). Les Archives cherchaient seulement un séjour de Gazette à la même arrivée : le numéro ne pouvait jamais y entrer, et une édition approuvée ne se supprime pas.
+- **Règle des Archives** (`_archives`) : si Gazette n'a pas le séjour d'un journal approuvé, elle prend celui de Registre (`_sejour_registre` : identifiant Registre relié au journal, sinon même personne et même arrivée, jamais un séjour annulé ; départ inclus de Registre). Une Récidive sans aucun séjour connu prend la date de son édition. Archivée le lendemain de la fin, comme avant ; jamais un numéro pas approuvé ni un séjour pas fini.
+- Rien d'autre ne change : aucun séjour recréé, aucun numéro touché, Registre `repris` reste sans effet de bord.
+- Tests : `tests/test_archives_0351.py` (5). **Jamais essayé sur la vraie installation.**
+
 ## 0.35.0 — 13 décembre 2026 (contrat 4 : nombres « À traiter » lus par l'Anneau ; maison.py 0.12.0)
 - **`GET /api/maison/a-traiter`** (session de l'appli ou `ANNEAU_CLE`, jamais le jeton commun) : une tuile par tuile de l'écran « À traiter », avec le même calcul que l'écran (`_tuiles_a_traiter` relit `a_traiter()`), gardé 60 s. Tuiles publiées (id → libellé) : `fiches` « Invités sans fiche », `dates` « Dates à vérifier », `anniversaires` « Anniversaires proches », `recidives` « Récidives à relire », `eurovisions` « Good Evening Europe! », `eurovision-versions` « Nouvelle version du résultat », `relire` « Livrets à relire », `scandales` « Photos scandale à trouver », `sans-scandale` « Aucune photo scandale », `erreurs` « Préparations en échec ». Libellés génériques, jamais un nom de personne.
 - Tout geste d'écriture réussi (POST/PUT/PATCH/DELETE : écran, annonce de Registre ou de HA) fait oublier le calcul gardé (`A_TRAITER.oublier()`, middleware unique) : l'Anneau voit le nouveau nombre à sa lecture suivante.
