@@ -101,30 +101,34 @@ class Immich:
             raise
 
     def _chercher(self, filtre: dict) -> list[dict]:
-        """Toutes les photos (pas les vidéos) qui répondent au filtre, page après page."""
-        res, page = [], 1
+        """Toutes les photos (pas les vidéos) qui répondent au filtre, page après page.
+        0.35.2 : forme structurée d'Immich (`filter`, `cursor`, `nextCursor`), valable en 3.4 et en 4.0 ;
+        aucun champ à plat déconseillé (Immich les refuse dès qu'un `filter` est présent)."""
+        structure = {**filtre, "type": {"eq": "IMAGE"}, "trashedAt": {"eq": None}}
+        res, curseur = [], None
         for _ in range(PAGES_MAX):
-            r = self._appel("POST", "/search/metadata", {**filtre, "type": "IMAGE", "size": PAR_PAGE, "page": page,
-                                                         "withDeleted": False, "isVisible": True})
+            corps = {"filter": structure, "size": PAR_PAGE}
+            if curseur:
+                corps["cursor"] = curseur
+            r = self._appel("POST", "/search/metadata", corps)
             bloc = (r or {}).get("assets") or {}
             for a in bloc.get("items") or []:
                 if a.get("id") and not a.get("isTrashed"):
                     res.append({"id": a["id"], "date": _date(a)})
-            suivante = bloc.get("nextPage")
-            if not suivante:
+            curseur = bloc.get("nextCursor")
+            if not curseur:
                 break
-            page = int(suivante)
         return res
 
     def photos(self, personne: str, du: str, au: str) -> list[dict]:
         """Photos où la personne est reconnue, prises de `du` (inclus) à `au` (exclu), plus anciennes d'abord."""
-        res = self._chercher({"personIds": [personne], "takenAfter": f"{du}T00:00:00.000Z",
-                              "takenBefore": f"{au}T00:00:00.000Z"})
+        res = self._chercher({"personIds": {"all": [personne]},
+                              "takenAt": {"gte": f"{du}T00:00:00.000Z", "lt": f"{au}T00:00:00.000Z"}})
         return sorted({p["id"]: p for p in res if du <= p["date"] < au}.values(), key=lambda p: (p["date"], p["id"]))
 
     def toutes(self, personne: str) -> list[dict]:
         """0.13 : photos où la personne est reconnue, toutes dates (les 2 000 plus récentes au plus), plus anciennes d'abord."""
-        res = self._chercher({"personIds": [personne]})
+        res = self._chercher({"personIds": {"all": [personne]}})
         return sorted({p["id"]: p for p in res}.values(), key=lambda p: (p["date"], p["id"]))
 
     def tag_scandale(self) -> str | None:
@@ -140,7 +144,7 @@ class Immich:
         tid = self.tag_scandale()
         if not tid:
             return None
-        res = self._chercher({"personIds": [personne], "tagIds": [tid]})
+        res = self._chercher({"personIds": {"all": [personne]}, "tagIds": {"any": [tid]}})
         return sorted({p["id"]: p for p in res}.values(), key=lambda p: (p["date"], p["id"]))
 
     def apercu(self, asset: str) -> bytes | None:
@@ -203,8 +207,8 @@ class Immich:
                 if aid and aid not in self._gens_album:
                     gens: list[tuple[str, str]] = []
                     try:
-                        r = self._appel("POST", "/search/metadata", {"albumIds": [aid], "type": "IMAGE", "size": ECHANTILLON,
-                                                                      "page": 1, "withDeleted": False})
+                        r = self._appel("POST", "/search/metadata", {"filter": {"albumIds": {"any": [aid]}, "type": {"eq": "IMAGE"},
+                                                                                  "trashedAt": {"eq": None}}, "size": ECHANTILLON})
                         for a in ((r or {}).get("assets") or {}).get("items") or []:
                             gens += self._gens(a["id"], sauf)
                     except Exception as ex:  # noqa: BLE001 — membres de l'album : heuristique, on continue sans

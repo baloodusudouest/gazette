@@ -2,7 +2,7 @@
 from app import immich as I
 from app import main
 from app import ollama as O
-from tests.test_recidive import IMMICH_CAMILLE, _deux_sejours, _faux_immich, _faux_ollama, _photos_camille, monter  # noqa: F401
+from tests.test_recidive import IMMICH_CAMILLE, _deux_sejours, _faux_immich, _faux_ollama, _photos_camille, verifier_recherche, monter  # noqa: F401
 
 
 def test_versions_separateur_ou_numeros():
@@ -39,8 +39,11 @@ def _immich_albums(base, albums, gens):
     def lire(methode, chemin, corps=None):
         if chemin.startswith("/albums?assetId="):
             return albums.get(chemin.split("=", 1)[1], [])
-        if chemin == "/search/metadata" and corps and "albumIds" in corps:
-            return {"assets": {"items": [{"id": "cccccccc-0001"}, {"id": "cccccccc-0002"}], "nextPage": None}}
+        if chemin == "/search/metadata" and corps and "albumIds" in (corps.get("filter") or {}):
+            verifier_recherche(corps)
+            assert corps["filter"]["albumIds"] == {"any": ["al-1"]}
+            assert corps["filter"]["trashedAt"] == {"eq": None} and corps["size"] > 0
+            return {"assets": {"items": [{"id": "cccccccc-0001"}, {"id": "cccccccc-0002"}], "nextCursor": None}}
         if chemin.startswith("/assets/") and "/thumbnail" not in chemin:
             return {"people": gens.get(chemin.rsplit("/", 1)[1], [])}
         return base(methode, chemin, corps)

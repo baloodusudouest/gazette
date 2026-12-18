@@ -2,6 +2,15 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.35.2 (18 décembre 2026)** : Prêt pour Immich 4 — recherches Immich en forme structurée (`filter`, `cursor`), valable en 3.4 et en 4.0. Jamais essayé sur la vraie installation.
+
+## État (18/12/2026) — 0.35.2 : recherches Immich par curseur. Jamais essayé sur la vraie installation.
+
+## Changement (18/12/2026) — 0.35.2 : Immich 4
+- `immich.py` : `_chercher(filtre)` envoie `{"filter": {…, "type": {"eq": "IMAGE"}, "trashedAt": {"eq": null}}, "size": 250}` puis `"cursor": nextCursor` jusqu'à `nextCursor` nul (8 pages au plus). `photos` : `personIds {all}` + `takenAt {gte, lt}` ; `toutes` : `personIds {all}` ; `scandales` : `personIds {all}` + `tagIds {any}` ; contexte d'une photo (membres d'un album) : un appel, `albumIds {any}`, `size` ECHANTILLON, sans curseur. Ne jamais mêler un champ à plat (`page`, `personIds`, `withDeleted`…) à `filter` : 400.
+- Tests : `tests/test_immich_curseur_0352.py` ; `verifier_recherche` et `_faux_immich(taille_page=)` dans `tests/test_recidive.py`.
+- **Jamais essayé sur la vraie installation** : Immich 3.4.3 réel (le schéma `filter` existe depuis la 3.2), Immich 4.0.0.
+
 > **0.35.1 (17 décembre 2026)** : Archives — un numéro approuvé dont Gazette n'a plus le séjour (repris par Registre, ou retiré par l'ancienne voie de HA) passe aux Archives d'après le séjour de Registre, sinon la date de l'édition. Jamais essayé sur la vraie installation.
 
 ## État (17/12/2026) — 0.35.1 : Archives avec séjour de Registre. Jamais essayé sur la vraie installation.

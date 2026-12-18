@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.35.2 — 18 décembre 2026 (Prêt pour Immich 4 : recherches par curseur ; marche aussi avec Immich 3.4)
+- **Prêt pour Immich 4 : recherches par curseur ; marche aussi avec Immich 3.4.** Les recherches de photos (`POST /api/search/metadata`) passent à la forme structurée d'Immich (`filter`, `cursor`, `nextCursor`), identique en 3.4.3 et en 4.0.0 ; les anciens champs à plat (`page`, `personIds`, `type`, `withDeleted`, `takenAfter`…) ne sont plus envoyés, Immich les refuse quand ils sont mêlés à `filter`.
+- Même sens qu'avant : photos (pas les vidéos) hors corbeille ; la personne reconnue (`personIds: {all: [...]}`, un seul identifiant) ; dates `takenAt` de `gte` (début inclus) à `lt` (fin exclue) ; tag « scandale » `tagIds: {any: [...]}` ; membres d'un album `albumIds: {any: [...]}` (un seul échantillon, sans boucle). `size` gardé. L'ancien `isVisible` (inconnu d'Immich depuis longtemps, ignoré) est retiré.
+- Gazette n'écrit toujours jamais dans Immich (test ajouté : seulement des lectures).
+- Tests : `tests/test_immich_curseur_0352.py` (4) ; le faux Immich des tests parle la forme structurée, rend `nextCursor` et répond 400 si on mêle un champ à plat. **Jamais essayé sur la vraie installation** (Immich 3.4.3 réel, ni 4.0).
+
 ## 0.35.1 — 17 décembre 2026 (Archives : numéro approuvé dont Gazette n'a plus le séjour)
 - **Cas réel** : une La Récidive N° 2 approuvée (séjour du 7 au 8/12, fini) restait dans Livrets. Son séjour n'existait plus dans Gazette : l'ancienne voie de HA l'avait remplacé (même chambre, autre réservation saisie aux mauvaises dates), et Registre l'a ensuite annoncé en `repris`, qui ne crée rien dans Gazette (0.34). Les Archives cherchaient seulement un séjour de Gazette à la même arrivée : le numéro ne pouvait jamais y entrer, et une édition approuvée ne se supprime pas.
 - **Règle des Archives** (`_archives`) : si Gazette n'a pas le séjour d'un journal approuvé, elle prend celui de Registre (`_sejour_registre` : identifiant Registre relié au journal, sinon même personne et même arrivée, jamais un séjour annulé ; départ inclus de Registre). Une Récidive sans aucun séjour connu prend la date de son édition. Archivée le lendemain de la fin, comme avant ; jamais un numéro pas approuvé ni un séjour pas fini.

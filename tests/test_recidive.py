@@ -77,7 +77,32 @@ def test_choisir_recentes_puis_anciens_scandales():
 IMMICH_CAMILLE = "11111111-aaaa"
 
 
-def _faux_immich(photos: dict, tags=True):
+A_PLAT = {"page", "personIds", "tagIds", "albumIds", "libraryId", "type", "withDeleted", "takenAfter", "takenBefore",
+          "isNotInAlbum", "isVisible", "visibility"}
+
+
+class Refus400(Exception):
+    """Ce que le vrai Immich 3.4 / 4.0 répond en 400."""
+
+
+def verifier_recherche(corps: dict) -> None:
+    """Comme Immich : `filter` / `cursor` refusent tout champ à plat déconseillé ; `filter` est strict."""
+    if any(k in corps for k in ("filter", "cursor", "orderBy")):
+        mauvais = sorted(A_PLAT & set(corps))
+        if mauvais:
+            raise Refus400(f"Deprecated field {mauvais[0]} cannot be combined with filter/orderBy/cursor")
+    permis = {"id", "libraryId", "type", "visibility", "isFavorite", "isMotion", "isOffline", "isEncoded", "hasAlbums",
+              "hasPeople", "hasTags", "city", "state", "country", "make", "model", "lensModel", "description",
+              "originalFileName", "originalPath", "ocr", "rating", "fileSizeInBytes", "takenAt", "createdAt",
+              "updatedAt", "trashedAt", "personIds", "tagIds", "albumIds", "checksum", "encodedVideoPath", "or"}
+    inconnus = set(corps.get("filter") or {}) - permis
+    if inconnus:
+        raise Refus400(f"filter : champ inconnu {sorted(inconnus)}")
+    if "filter" not in corps:
+        raise Refus400("la forme structurée (filter) est obligatoire")
+
+
+def _faux_immich(photos: dict, tags=True, taille_page=None):
     appels = []
 
     def lire(methode, chemin, corps=None):
@@ -85,16 +110,22 @@ def _faux_immich(photos: dict, tags=True):
         if chemin == "/tags":
             return [{"id": "tag-scandale", "value": "Famille/Scandale"}] if tags else []
         if chemin == "/search/metadata":
-            pid = corps["personIds"][0]
+            verifier_recherche(corps)
+            f = corps["filter"]
+            pid = f["personIds"]["all"][0]
             items = []
             for a in photos.get(pid, []):
-                if "tagIds" in corps:
+                if "tagIds" in f:
                     if a.get("scandale"):
                         items.append(a)
-                elif "takenAfter" not in corps or corps["takenAfter"][:10] <= a["date"] < corps["takenBefore"][:10]:
+                elif "takenAt" not in f or f["takenAt"]["gte"][:10] <= a["date"] < f["takenAt"]["lt"][:10]:
                     items.append(a)
-            return {"assets": {"items": [{"id": a["id"], "localDateTime": a["date"] + "T12:00:00.000Z"} for a in items],
-                               "nextPage": None}}
+            items = [{"id": a["id"], "localDateTime": a["date"] + "T12:00:00.000Z"} for a in items]
+            if taille_page:     # pagination par curseur : le curseur est la position (texte opaque)
+                debut = int(corps.get("cursor") or 0)
+                fin = debut + taille_page
+                return {"assets": {"items": items[debut:fin], "nextCursor": str(fin) if fin < len(items) else None}}
+            return {"assets": {"items": items, "nextCursor": None}}
         if "/thumbnail" in chemin:
             return b"\xff\xd8\xff\xe0JPEG-" + chemin.encode()
         # 0.31.5 : personnes et albums d'une photo, comme le vrai Immich (une erreur ici rend le contexte « incomplet »)
