@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // Écran d'ouverture : les séjours à venir (qui arrive, son livret est-il prêt ?) puis tous les livrets.
   // 0.9 : à partir du 2e séjour, l'invité reçoit La Récidive (journal à scandale) à la place de sa Gazette.
   // 0.24 : plus de « Nouvelle fiche » (les fiches viennent de carnet, à l'annonce de Home Assistant ou depuis
@@ -53,8 +54,8 @@
 {#if d}
   {#if d.sejours.length}
     <section class="mb-8" aria-label="Séjours à venir">
-      <h2 class="etiquette mb-3">Séjours à venir</h2>
-      <ul class="grid gap-3 md:grid-cols-2">
+      <Repliable titre="Séjours à venir" nombre={d.sejours.length}>
+      <ul class="grid gap-3 p-2 md:grid-cols-2">
         {#each d.sejours as s}
           <li class="rounded-2xl border bg-card p-4">
             <p class="flex items-baseline justify-between gap-2">
@@ -92,13 +93,14 @@
           </li>
         {/each}
       </ul>
+      </Repliable>
     </section>
   {/if}
 
   {#if d.recidives.length}
     <section class="mb-8" aria-label="La Récidive">
-      <h2 class="etiquette mb-3">La Récidive · éditions</h2>
-      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <Repliable titre="La Récidive · éditions" nombre={d.recidives.length}>
+      <ul class="grid gap-3 p-2 sm:grid-cols-2 lg:grid-cols-3">
         {#each d.recidives as r}
           <li>
             <a href={'#/recidive/' + r.id} class="flex h-full flex-col gap-2 rounded-2xl border bg-card p-4 transition-colors hover:border-primary">
@@ -110,16 +112,17 @@
           </li>
         {/each}
       </ul>
+      </Repliable>
     </section>
   {/if}
 
   <section aria-label="Tous les livrets">
-    <h2 class="etiquette mb-3">Tous les livrets</h2>
-    {#if d.archives}<p class="-mt-2 mb-3 text-xs text-muted-foreground">{d.archives} ancien{d.archives > 1 ? 's' : ''} numéro{d.archives > 1 ? 's' : ''} (séjour fini) rangé{d.archives > 1 ? 's' : ''} dans les <a class="underline hover:text-foreground" href="#/archives">Archives</a>.</p>{/if}
+    {#if d.archives}<p class="mb-3 text-xs text-muted-foreground">{d.archives} ancien{d.archives > 1 ? 's' : ''} numéro{d.archives > 1 ? 's' : ''} (séjour fini) rangé{d.archives > 1 ? 's' : ''} dans les <a class="underline hover:text-foreground" href="#/archives">Archives</a>.</p>{/if}
     {#if d.livrets.length === 0}
       <p class="text-sm text-muted-foreground">Aucune fiche pour l'instant : elles se créent d'après carnet quand Home Assistant annonce un séjour (ou depuis À traiter).</p>
     {:else}
-      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Livrets">
+      <Repliable titre="Tous les livrets" nombre={d.livrets.length}>
+      <ul class="grid gap-3 p-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Livrets">
         {#each d.livrets as l}
           <li>
             <a href={'#/livret/' + l.id} class="flex h-full flex-col gap-2 rounded-2xl border bg-card p-4 transition-colors hover:border-primary">
@@ -138,6 +141,7 @@
           </li>
         {/each}
       </ul>
+      </Repliable>
     {/if}
   </section>
 {:else if !erreur}

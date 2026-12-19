@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // « Réglages » : le journal (réglages d'usage, sauvegardés chaque nuit par l'Anneau), Restaurer les réglages,
   // le top 5 culturel, les règles, le journal des gestes, la version et la déconnexion.
   import { onMount } from 'svelte'
@@ -287,7 +288,8 @@
     {#if simEuro.message}<span class="text-sm text-destructive" role="alert">{simEuro.message}</span>{/if}
   </div>
   {#if sim.essais.length}
-    <ul class="mt-3 grid gap-1.5 text-sm" aria-label="Essais en cours">
+    <Repliable class="mt-3" titre="Essais en cours" nombre={sim.essais.length}>
+    <ul class="grid gap-1.5 p-1 text-sm" aria-label="Essais en cours">
       {#each sim.essais as x (x.journal + x.id)}
         <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5">
           <a class="hover:text-primary" href={x.lien}>{x.journal === 'recidive' ? `La Récidive N° ${x.numero}` : x.journal === 'eurovision' ? `Édition Eurovision ${x.numero}` : 'La Gazette'} d'essai · {x.nom}</a>
@@ -295,6 +297,7 @@
         </li>
       {/each}
     </ul>
+    </Repliable>
   {/if}
 </section>
 
@@ -445,7 +448,8 @@
       {/if}
       {#if pl.etat.resume.en_attente}<p class="mt-2 text-sm text-muted-foreground">{pl.etat.resume.en_attente} envoi(s) en cours{pl.etat.resume.a_signaler ? ', dont un depuis plus de 24 h' : ''}.</p>{/if}
       {#if pl.etat.elements.length}
-        <ul class="mt-3 grid gap-1.5 text-sm" aria-label="Numéros envoyés à Paperless">
+        <Repliable class="mt-3" titre="Numéros envoyés à Paperless" nombre={Math.min(pl.etat.elements.length, 12)}>
+        <ul class="grid gap-1.5 p-1 text-sm" aria-label="Numéros envoyés à Paperless">
           {#each pl.etat.elements.slice(0, 12) as e (e.cle)}
             <li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-background px-3 py-2">
               <span class="inline-block size-2 shrink-0 rounded-full {e.etat === 'range' && e.disparu ? 'bg-destructive' : e.etat === 'range' ? 'bg-valide' : e.etat === 'a_verifier' ? 'bg-destructive' : 'bg-muted-foreground'}" aria-hidden="true"></span>
@@ -463,6 +467,7 @@
             </li>
           {/each}
         </ul>
+        </Repliable>
       {/if}
     {/if}
     {#if pl.message}<p class="mt-2 text-sm" role="status">{pl.message}</p>{/if}
@@ -493,7 +498,8 @@
         </label>
       {/if}
       {#if rest.diff && rest.diff.length}
-        <ul class="mt-3 grid gap-2 text-sm" aria-label="Différences">
+        <Repliable class="mt-3" titre="Différences" nombre={rest.diff.length}>
+        <ul class="grid gap-2 p-1 text-sm" aria-label="Différences">
           {#each rest.diff as d}
             <li class="min-w-0 rounded-lg border bg-background px-3 py-2">
               <span class="block text-muted-foreground">{r.libelles?.[d.cle] ?? d.cle}</span>
@@ -501,6 +507,7 @@
             </li>
           {/each}
         </ul>
+        </Repliable>
         <div class="mt-3 flex flex-wrap items-center gap-3">
           <Button onclick={confirmerRestaurer} disabled={rest.attente}>Remettre ces réglages</Button>
           <span class="text-xs text-muted-foreground">sauvegarde faite par Gazette {rest.version || '?'}</span>
@@ -559,12 +566,14 @@
     {#if r.historique.length === 0}
       <p class="mt-1 text-sm text-muted-foreground">Rien pour l'instant.</p>
     {:else}
-      <ul class="mt-2 grid gap-1 text-sm">
+      <Repliable class="mt-2" titre="Dernières entrées" nombre={r.historique.length}>
+      <ul class="grid gap-1 p-1 text-sm">
         {#each r.historique as h}
           <li class="flex gap-3"><span class="w-36 shrink-0 text-muted-foreground">{h.le.replace('T', ' ').slice(0, 16)}</span>
             <span>{GESTES[h.geste] ?? h.geste}{h.nom ? ' · ' + h.nom : ''}{h.detail ? ' · ' + h.detail : ''}</span></li>
         {/each}
       </ul>
+      </Repliable>
     {/if}
   </section>
 {/if}

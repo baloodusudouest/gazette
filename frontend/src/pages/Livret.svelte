@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // Un livret : relecture bloc par bloc à gauche, aperçu des 4 pages à droite. « Approuver » contrôle
   // d'abord qu'aucune page ne déborde. Rien ne s'imprime sans approbation.
   // Une page qui déborde : ses blocs passent en rouge, avec un compteur qui suit la frappe (lib/place.js),
@@ -405,7 +406,8 @@
       <section class="min-w-0 rounded-2xl border bg-card p-4 {cadrePage(2)}" class:hidden={!aFaire('p2')} aria-label="Page 2">
         <div class="mb-2 flex items-center justify-between"><h2 class="etiquette">Page 2 · {contenu.p2.mode === 'mois' ? 'les titres du mois' : 'la semaine'}</h2>{@render bouton('p2', null, 'Ajouter')}</div>
         {#if ouvert?.bloc === 'p2' && ouvert.index === null}<Propositions liste={evts} choisis={pris} onchoisir={(f) => choisir('p2', f, null)} onfermer={() => (ouvert = null)} />{/if}
-        <ul class="grid gap-3">
+        <Repliable titre="Articles de la page 2" nombre={contenu.p2.items.length}>
+        <ul class="grid gap-3 p-2">
           {#each contenu.p2.items as it, i}
             <li class="{it.masque ? 'opacity-45' : ''}">
               <Element cle="p2:{it.id ?? i}" page={2} titre="Page 2 · {dateCourte(it.date)}" valeur={{ t: it.titre, x: it.texte, m: !!it.masque }}
@@ -423,13 +425,15 @@
             </li>
           {/each}
         </ul>
+        </Repliable>
       </section>
 
       <!-- Page 3 -->
       <section class="min-w-0 rounded-2xl border bg-card p-4 {cadrePage(3)}" class:hidden={!aFaire('chrono', 'musique', 'cinema', 'nes', 'morts')} aria-label="Chronologie">
         <div class="mb-2 flex items-center justify-between"><h2 class="etiquette">Page 3 · chronologie de l'année</h2>{@render bouton('chrono', null, 'Ajouter')}</div>
         {#if ouvert?.bloc === 'chrono' && ouvert.index === null}<Propositions liste={annee} choisis={pris} onchoisir={(f) => choisir('chrono', f, null)} onfermer={() => (ouvert = null)} />{/if}
-        <ul class="grid gap-2">
+        <Repliable titre="Repères de l'année" nombre={contenu.chrono.length}>
+        <ul class="grid gap-2 p-2">
           {#each contenu.chrono as c, i}
             <li class="{c.masque ? 'opacity-45' : ''}">
               <Element cle="chrono:{c.id ?? i}" page={3} titre="Repère {i + 1}" valeur={{ q: c.quand, x: c.texte, m: !!c.masque }}
@@ -449,6 +453,7 @@
             </li>
           {/each}
         </ul>
+        </Repliable>
         <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
           <span class="etiquette">Culture de l'année</span>
           <Button variant="outline" size="sm" onclick={remplirCulture}>Remplir depuis le top 5</Button>

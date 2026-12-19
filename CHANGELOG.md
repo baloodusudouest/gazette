@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 0.36.0 — 19 décembre 2026 (listes repliables)
+Demande de Julien du 19/12/2026 : toute liste vit dans un bloc qu'on peut replier, pour moins faire défiler. Ouverte au départ jusqu'à 5 éléments, repliée au-delà ; aucune mémoire de l'état. Socle 0.15.0 (`frontend/src/lib/components/Repliable.svelte`, copié tel quel, plus un `svelte-ignore state_referenced_locally` : l'état de départ est voulu).
+Listes passées dans `Repliable` (écran › liste) :
+- À traiter › « Invités sans fiche », « Dates de naissance à vérifier », « Anniversaires proches du séjour », « Livrets à relire », « La Récidive : éditions à relire », « Good Evening Europe! : numéros à relire », « Nouvelle version du résultat », « Photos scandale à trouver », « Aucune photo scandale », « Préparations en échec » (forcée ouverte).
+- Livrets › « Séjours à venir », « La Récidive · éditions », « Tous les livrets ».
+- Archives › une liste par année.
+- Réglages › « Essais en cours », « Numéros envoyés à Paperless », « Différences » (restauration), « Dernières entrées » (journal).
+- Livret › « Articles de la page 2 », « Repères de l'année » ; Édition Eurovision › « Les duos ».
+Laissées telles quelles : navigation, grille de tuiles d'À traiter, listes de choix (propositions de l'éditeur, contacts proposés à la saisie, `<select>`, choix de photo), rubriques de pépites de la fiche (déjà des accordéons), listes d'une page imprimée à nombre fixe et court (brèves, rumeurs, courrier, commentaires, « Déjà paru » déjà repliable), tuiles de la banque d'inspiration (5 compteurs), envois en attente (5 lignes au plus).
+Tests : `test_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic_0360` (Réglages › Essais en cours : 6 essais repliés, ouverts au clic ; 4 essais ouverts ; PC et iPhone). **Jamais essayé sur la vraie installation** (affichage sur PC et iPhone réels).
+
 ## 0.35.2 — 18 décembre 2026 (Prêt pour Immich 4 : recherches par curseur ; marche aussi avec Immich 3.4)
 - **Prêt pour Immich 4 : recherches par curseur ; marche aussi avec Immich 3.4.** Les recherches de photos (`POST /api/search/metadata`) passent à la forme structurée d'Immich (`filter`, `cursor`, `nextCursor`), identique en 3.4.3 et en 4.0.0 ; les anciens champs à plat (`page`, `personIds`, `type`, `withDeleted`, `takenAfter`…) ne sont plus envoyés, Immich les refuse quand ils sont mêlés à `filter`.
 - Même sens qu'avant : photos (pas les vidéos) hors corbeille ; la personne reconnue (`personIds: {all: [...]}`, un seul identifiant) ; dates `takenAt` de `gte` (début inclus) à `lt` (fin exclue) ; tag « scandale » `tagIds: {any: [...]}` ; membres d'un album `albumIds: {any: [...]}` (un seul échantillon, sans boucle). `size` gardé. L'ancien `isVisible` (inconnu d'Immich depuis longtemps, ignoré) est retiré.

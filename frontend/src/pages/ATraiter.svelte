@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // « À traiter » : une tuile par sorte de geste attendu, avec son nombre ; une tuile ouvre sa liste.
   import { onMount } from 'svelte'
   import UserPlus from '@lucide/svelte/icons/user-plus'
@@ -111,148 +112,158 @@
   {/if}
 
   {#if choisi === 'fiches' && t.fiches.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Invités sans fiche">
-      <h2 class="text-lg font-semibold">Invités sans fiche</h2>
-      <p class="mt-1 text-sm text-muted-foreground">Le nom vient de la réservation. Crée la fiche avec la date de naissance, ou rattache ce nom à une fiche existante (champ « autres noms » de la fiche).</p>
-      <ul class="mt-3 grid gap-3">
-        {#each t.fiches as f}
-          <li class="rounded-xl border p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span><b>{f.nom}</b> <span class="text-sm text-muted-foreground">· chambre {f.chambre}, {dateCourte(f.du)} → {dateCourte(f.jusqu_au)}</span>
-                {#if f.carnet?.naissance}<span class="block text-sm text-valide">Carnet : né·e le {dateLongue(f.carnet.naissance)}</span>
-                {:else if f.carnet?.jour}<span class="block text-sm text-primary">Carnet : le {f.carnet.jour === 1 ? '1er' : f.carnet.jour} {MOIS[f.carnet.mois - 1]}, année inconnue</span>
-                {:else if f.carnet?.plusieurs}<span class="block text-sm text-muted-foreground">Carnet : plusieurs contacts à ce nom</span>{/if}</span>
-              <span class="flex flex-wrap gap-2">
-                {#if f.carnet?.naissance}<Button size="sm" onclick={() => depuisCarnet(f)}>Créer d'après carnet</Button>{/if}
-                <Button size="sm" variant="outline" onclick={() => (ficheDe = ficheDe === f.nom ? null : f.nom)}>Créer la fiche</Button>
-                <Button size="sm" variant="outline" onclick={() => ignorer('fiche', f.nom)}>Pas de livret</Button>
-              </span>
-            </div>
-            {#if ficheDe === f.nom}<div class="mt-3"><FicheForm valeur={{ nom: f.nom }} onvalider={creer} onannuler={() => (ficheDe = null)} /></div>{/if}
-          </li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Invités sans fiche">
+      <p class="mb-2 text-sm text-muted-foreground">Le nom vient de la réservation. Crée la fiche avec la date de naissance, ou rattache ce nom à une fiche existante (champ « autres noms » de la fiche).</p>
+      <Repliable titre="Invités sans fiche" nombre={t.fiches.length}>
+        <ul class="grid gap-3 p-2">
+          {#each t.fiches as f}
+            <li class="rounded-xl border p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span><b>{f.nom}</b> <span class="text-sm text-muted-foreground">· chambre {f.chambre}, {dateCourte(f.du)} → {dateCourte(f.jusqu_au)}</span>
+                  {#if f.carnet?.naissance}<span class="block text-sm text-valide">Carnet : né·e le {dateLongue(f.carnet.naissance)}</span>
+                  {:else if f.carnet?.jour}<span class="block text-sm text-primary">Carnet : le {f.carnet.jour === 1 ? '1er' : f.carnet.jour} {MOIS[f.carnet.mois - 1]}, année inconnue</span>
+                  {:else if f.carnet?.plusieurs}<span class="block text-sm text-muted-foreground">Carnet : plusieurs contacts à ce nom</span>{/if}</span>
+                <span class="flex flex-wrap gap-2">
+                  {#if f.carnet?.naissance}<Button size="sm" onclick={() => depuisCarnet(f)}>Créer d'après carnet</Button>{/if}
+                  <Button size="sm" variant="outline" onclick={() => (ficheDe = ficheDe === f.nom ? null : f.nom)}>Créer la fiche</Button>
+                  <Button size="sm" variant="outline" onclick={() => ignorer('fiche', f.nom)}>Pas de livret</Button>
+                </span>
+              </div>
+              {#if ficheDe === f.nom}<div class="mt-3"><FicheForm valeur={{ nom: f.nom }} onvalider={creer} onannuler={() => (ficheDe = null)} /></div>{/if}
+            </li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {:else if choisi === 'dates' && t.dates.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Dates à vérifier">
-      <h2 class="text-lg font-semibold">Dates de naissance à vérifier</h2>
-      <p class="mt-1 text-sm text-muted-foreground">Carnet ne donne pas la même date que la fiche. Prendre celle de carnet refait le livret.</p>
-      <ul class="mt-3 grid gap-3">
-        {#each t.dates as d}
-          <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
-            <span><a class="font-semibold underline-offset-4 hover:underline" href={'#/livret/' + d.id}>{d.nom}</a>
-              <span class="block text-sm">Gazette : {dateLongue(d.gazette)} · <span class="text-primary">carnet : {dateLongue(d.carnet)}</span></span></span>
-            <span class="flex flex-wrap gap-2">
-              <Button size="sm" onclick={() => prendreDate(d)}>Prendre celle de carnet</Button>
-              <Button size="sm" variant="outline" onclick={() => ignorer('date', d.cle)}>Garder la fiche</Button>
-            </span>
-          </li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Dates à vérifier">
+      <p class="mb-2 text-sm text-muted-foreground">Carnet ne donne pas la même date que la fiche. Prendre celle de carnet refait le livret.</p>
+      <Repliable titre="Dates de naissance à vérifier" nombre={t.dates.length}>
+        <ul class="grid gap-3 p-2">
+          {#each t.dates as d}
+            <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
+              <span><a class="font-semibold underline-offset-4 hover:underline" href={'#/livret/' + d.id}>{d.nom}</a>
+                <span class="block text-sm">Gazette : {dateLongue(d.gazette)} · <span class="text-primary">carnet : {dateLongue(d.carnet)}</span></span></span>
+              <span class="flex flex-wrap gap-2">
+                <Button size="sm" onclick={() => prendreDate(d)}>Prendre celle de carnet</Button>
+                <Button size="sm" variant="outline" onclick={() => ignorer('date', d.cle)}>Garder la fiche</Button>
+              </span>
+            </li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {:else if choisi === 'anniversaires' && t.anniversaires.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Anniversaires proches">
-      <h2 class="text-lg font-semibold">Anniversaires proches du séjour</h2>
-      <ul class="mt-3 grid gap-4">
-        {#each t.anniversaires as a}
-          <li class="rounded-xl border p-3">
-            <p class="flex flex-wrap items-center justify-between gap-2">
-              <span><a class="font-semibold underline-offset-4 hover:underline" href={'#/livret/' + a.id}>{a.nom}</a> : anniversaire <b class="text-primary">{a.libelle}</b>,
-                le {dateLongue(a.anniversaire)} <span class="text-sm text-muted-foreground">(chambre {a.sejour.chambre}, {dateCourte(a.sejour.du)} → {dateCourte(a.sejour.jusqu_au)})</span></span>
-              <Button size="sm" variant="outline" onclick={() => ignorer('anniversaire', a.cle)}>Ignorer</Button>
-            </p>
-            <ul class="mt-2 grid gap-2">
-              {#each a.phrases as p}
-                <li class="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span class="font-serif italic">« {p} »</span>
-                  <Button size="sm" variant="outline" onclick={() => ajouter(a, p)}>Ajouter au mot des hôtes</Button>
-                </li>
-              {/each}
-            </ul>
-          </li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Anniversaires proches">
+      <Repliable titre="Anniversaires proches du séjour" nombre={t.anniversaires.length}>
+        <ul class="grid gap-4 p-2">
+          {#each t.anniversaires as a}
+            <li class="rounded-xl border p-3">
+              <p class="flex flex-wrap items-center justify-between gap-2">
+                <span><a class="font-semibold underline-offset-4 hover:underline" href={'#/livret/' + a.id}>{a.nom}</a> : anniversaire <b class="text-primary">{a.libelle}</b>,
+                  le {dateLongue(a.anniversaire)} <span class="text-sm text-muted-foreground">(chambre {a.sejour.chambre}, {dateCourte(a.sejour.du)} → {dateCourte(a.sejour.jusqu_au)})</span></span>
+                <Button size="sm" variant="outline" onclick={() => ignorer('anniversaire', a.cle)}>Ignorer</Button>
+              </p>
+              <ul class="mt-2 grid gap-2">
+                {#each a.phrases as p}
+                  <li class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span class="font-serif italic">« {p} »</span>
+                    <Button size="sm" variant="outline" onclick={() => ajouter(a, p)}>Ajouter au mot des hôtes</Button>
+                  </li>
+                {/each}
+              </ul>
+            </li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {:else if choisi === 'relire' && t.relire.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Livrets à relire">
-      <h2 class="text-lg font-semibold">Livrets à relire</h2>
-      <ul class="mt-3 grid gap-2">
-        {#each t.relire as r}
-          <li class="flex items-center justify-between gap-2"><a class="underline-offset-4 hover:underline" href={'#/livret/' + r.id}>{r.nom}</a>
-            {#if r.attendu}<span class="text-xs text-primary">invité attendu</span>{/if}</li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Livrets à relire">
+      <Repliable titre="Livrets à relire" nombre={t.relire.length}>
+        <ul class="grid gap-2 p-2">
+          {#each t.relire as r}
+            <li class="flex items-center justify-between gap-2"><a class="underline-offset-4 hover:underline" href={'#/livret/' + r.id}>{r.nom}</a>
+              {#if r.attendu}<span class="text-xs text-primary">invité attendu</span>{/if}</li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {:else if choisi === 'recidives' && t.recidives.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Récidives à relire">
-      <h2 class="text-lg font-semibold">La Récidive : éditions à relire</h2>
-      <p class="mt-1 text-sm text-muted-foreground">Relire chaque photo et sa légende, retirer ce qui pourrait gêner, puis approuver.</p>
-      <ul class="mt-3 grid gap-2">
-        {#each t.recidives as r}
-          <li class="flex items-center justify-between gap-2"><a class="underline-offset-4 hover:underline" href={'#/recidive/' + r.id}>{r.nom} · N° {r.numero}</a>
-            <span class="flex flex-wrap items-center gap-3"><span class="text-xs {r.attendu ? 'text-primary' : 'text-muted-foreground'}">{r.attendu ? 'invité attendu le ' : 'séjour du '}{dateCourte(r.sejour_du)}</span>
-              <SupprimerEdition id={r.id} nom={r.nom} numero={r.numero} retirable={r.sejour_retirable} compact onfait={lire} /></span></li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Récidives à relire">
+      <p class="mb-2 text-sm text-muted-foreground">Relire chaque photo et sa légende, retirer ce qui pourrait gêner, puis approuver.</p>
+      <Repliable titre="La Récidive : éditions à relire" nombre={t.recidives.length}>
+        <ul class="grid gap-2 p-2">
+          {#each t.recidives as r}
+            <li class="flex items-center justify-between gap-2"><a class="underline-offset-4 hover:underline" href={'#/recidive/' + r.id}>{r.nom} · N° {r.numero}</a>
+              <span class="flex flex-wrap items-center gap-3"><span class="text-xs {r.attendu ? 'text-primary' : 'text-muted-foreground'}">{r.attendu ? 'invité attendu le ' : 'séjour du '}{dateCourte(r.sejour_du)}</span>
+                <SupprimerEdition id={r.id} nom={r.nom} numero={r.numero} retirable={r.sejour_retirable} compact onfait={lire} /></span></li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {:else if choisi === 'eurovisions' && t.eurovisions?.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Good Evening Europe! à relire">
-      <h2 class="text-lg font-semibold">Good Evening Europe! : numéros à relire</h2>
-      <p class="mt-1 text-sm text-muted-foreground">Un numéro par soirée clôturée dans Douze points. Relire les images, les photos des duos et les commentaires tirés au hasard, puis approuver.</p>
-      <ul class="mt-3 grid gap-2">
-        {#each t.eurovisions as n (n.id)}
-          <li class="flex flex-wrap items-center justify-between gap-2"><a class="underline-offset-4 hover:underline" href={'#/eurovision/' + n.id}>{n.nom} · N° {n.numero}</a>
-            <span class="text-xs text-muted-foreground">{n.livret === 'qualifies' ? 'livret « qualifiés »' : 'livret « finale »'}{n.date ? ' · ' + dateCourte(n.date) : ''}</span></li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Good Evening Europe! à relire">
+      <p class="mb-2 text-sm text-muted-foreground">Un numéro par soirée clôturée dans Douze points. Relire les images, les photos des duos et les commentaires tirés au hasard, puis approuver.</p>
+      <Repliable titre="Good Evening Europe! : numéros à relire" nombre={t.eurovisions.length}>
+        <ul class="grid gap-2 p-2">
+          {#each t.eurovisions as n (n.id)}
+            <li class="flex flex-wrap items-center justify-between gap-2"><a class="underline-offset-4 hover:underline" href={'#/eurovision/' + n.id}>{n.nom} · N° {n.numero}</a>
+              <span class="text-xs text-muted-foreground">{n.livret === 'qualifies' ? 'livret « qualifiés »' : 'livret « finale »'}{n.date ? ' · ' + dateCourte(n.date) : ''}</span></li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {:else if choisi === 'eurovision_versions' && t.eurovision_versions?.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Nouvelle version du résultat">
-      <h2 class="text-lg font-semibold">Nouvelle version du résultat</h2>
-      <p class="mt-1 text-sm text-muted-foreground">Douze points a reclôturé une soirée dont le numéro a déjà paru. Le numéro imprimé ne change jamais seul : ouvre-le pour le refaire avec la nouvelle version, ou le garder tel quel.</p>
-      <ul class="mt-3 grid gap-2">
-        {#each t.eurovision_versions as n (n.id)}
-          <li class="flex flex-wrap items-center justify-between gap-2"><a class="underline-offset-4 hover:underline" href={'#/eurovision/' + n.id}>{n.nom} · N° {n.numero}</a>
-            <span class="text-xs text-muted-foreground">paru avec la version {n.version}, version {n.version_dispo} disponible</span></li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Nouvelle version du résultat">
+      <p class="mb-2 text-sm text-muted-foreground">Douze points a reclôturé une soirée dont le numéro a déjà paru. Le numéro imprimé ne change jamais seul : ouvre-le pour le refaire avec la nouvelle version, ou le garder tel quel.</p>
+      <Repliable titre="Nouvelle version du résultat" nombre={t.eurovision_versions.length}>
+        <ul class="grid gap-2 p-2">
+          {#each t.eurovision_versions as n (n.id)}
+            <li class="flex flex-wrap items-center justify-between gap-2"><a class="underline-offset-4 hover:underline" href={'#/eurovision/' + n.id}>{n.nom} · N° {n.numero}</a>
+              <span class="text-xs text-muted-foreground">paru avec la version {n.version}, version {n.version_dispo} disponible</span></li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {:else if choisi === 'scandales' && t.scandales.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Photos scandale à trouver">
-      <h2 class="text-lg font-semibold">Photos « scandale » à trouver</h2>
-      <p class="mt-1 text-sm text-muted-foreground">Pas assez de photos récentes, et aucune photo de la personne avec le tag « scandale » dans Immich pour compléter. Tague quelques vieilles photos dans Immich, puis « Compléter » dans l'édition.</p>
-      <ul class="mt-3 grid gap-2">
-        {#each t.scandales as s}
-          <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
-            <span><a class="font-semibold underline-offset-4 hover:underline" href={'#/recidive/' + s.id}>{s.nom}</a>
-              <span class="block text-sm text-muted-foreground">{s.photos} photo{s.photos > 1 ? 's' : ''} sur {s.places}{s.tag_absent ? ' · le tag « scandale » n\'existe pas encore dans Immich' : ''}</span></span>
-            <Button size="sm" variant="outline" onclick={() => ignorer('scandale', s.cle)}>Ignorer</Button>
-          </li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Photos scandale à trouver">
+      <p class="mb-2 text-sm text-muted-foreground">Pas assez de photos récentes, et aucune photo de la personne avec le tag « scandale » dans Immich pour compléter. Tague quelques vieilles photos dans Immich, puis « Compléter » dans l'édition.</p>
+      <Repliable titre="Photos « scandale » à trouver" nombre={t.scandales.length}>
+        <ul class="grid gap-2 p-2">
+          {#each t.scandales as s}
+            <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
+              <span><a class="font-semibold underline-offset-4 hover:underline" href={'#/recidive/' + s.id}>{s.nom}</a>
+                <span class="block text-sm text-muted-foreground">{s.photos} photo{s.photos > 1 ? 's' : ''} sur {s.places}{s.tag_absent ? ' · le tag « scandale » n\'existe pas encore dans Immich' : ''}</span></span>
+              <Button size="sm" variant="outline" onclick={() => ignorer('scandale', s.cle)}>Ignorer</Button>
+            </li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {:else if choisi === 'sans_scandale' && t.sans_scandale?.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Aucune photo scandale">
-      <h2 class="text-lg font-semibold">Aucune photo « scandale »</h2>
-      <p class="mt-1 text-sm text-muted-foreground">Ces personnes n'ont aucune photo taguée « scandale » dans Immich : La Récidive n'aura rien pour compléter s'il manque des photos récentes. Tague quelques vieilles photos dans Immich ; le compte est refait toutes les 6 heures et envoyé à carnet.</p>
-      <ul class="mt-3 grid gap-2">
-        {#each t.sans_scandale as s}
-          <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
-            <span><a class="font-semibold underline-offset-4 hover:underline" href={'#/livret/' + s.id}>{s.nom}</a>
-              {#if s.tag_absent}<span class="block text-sm text-muted-foreground">le tag « scandale » n'existe pas encore dans Immich</span>{/if}</span>
-            <Button size="sm" variant="outline" onclick={() => ignorer('sans_scandale', s.cle)}>Ignorer</Button>
-          </li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Aucune photo scandale">
+      <p class="mb-2 text-sm text-muted-foreground">Ces personnes n'ont aucune photo taguée « scandale » dans Immich : La Récidive n'aura rien pour compléter s'il manque des photos récentes. Tague quelques vieilles photos dans Immich ; le compte est refait toutes les 6 heures et envoyé à carnet.</p>
+      <Repliable titre="Aucune photo « scandale »" nombre={t.sans_scandale.length}>
+        <ul class="grid gap-2 p-2">
+          {#each t.sans_scandale as s}
+            <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
+              <span><a class="font-semibold underline-offset-4 hover:underline" href={'#/livret/' + s.id}>{s.nom}</a>
+                {#if s.tag_absent}<span class="block text-sm text-muted-foreground">le tag « scandale » n'existe pas encore dans Immich</span>{/if}</span>
+              <Button size="sm" variant="outline" onclick={() => ignorer('sans_scandale', s.cle)}>Ignorer</Button>
+            </li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {:else if choisi === 'erreurs' && t.erreurs.length}
-    <section class="mt-4 rounded-2xl border bg-card p-5" aria-label="Préparations en échec">
-      <h2 class="text-lg font-semibold">Préparations en échec</h2>
-      <ul class="mt-3 grid gap-2">
-        {#each t.erreurs as r}
-          <li><a class="underline-offset-4 hover:underline" href={r.recidive ? '#/recidive/' + r.recidive : '#/livret/' + r.id}>{r.nom}{r.recidive ? ' · La Récidive' : ''}</a> <span class="text-sm text-destructive">{r.erreur}</span></li>
-        {/each}
-      </ul>
+    <section class="mt-4" aria-label="Préparations en échec">
+      <Repliable titre="Préparations en échec" nombre={t.erreurs.length} ouvert={true}>
+        <ul class="grid gap-2 p-2">
+          {#each t.erreurs as r}
+            <li><a class="underline-offset-4 hover:underline" href={r.recidive ? '#/recidive/' + r.recidive : '#/livret/' + r.id}>{r.nom}{r.recidive ? ' · La Récidive' : ''}</a> <span class="text-sm text-destructive">{r.erreur}</span></li>
+          {/each}
+        </ul>
+      </Repliable>
     </section>
   {/if}
 {:else}

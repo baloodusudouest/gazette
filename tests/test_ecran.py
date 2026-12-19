@@ -591,3 +591,36 @@ def test_a_traiter_ouvert_sur_une_tuile_par_l_anneau(navigateur, adresse, taille
     page.get_by_text("Ajouter au mot des hôtes").first.wait_for()       # la liste de la tuile est ouverte
     sans_debordement(page)
     assert erreurs == []
+
+
+@pytest.mark.parametrize("taille", TAILLES)
+def test_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic_0360(navigateur, adresse, taille):
+    """0.36.0 : Réglages › Essais en cours : avec 6 essais la liste est repliée au départ, un clic l'ouvre ;
+    avec 5 ou moins elle est ouverte (aucune mémoire de l'état)."""
+    page, erreurs = ouvrir(navigateur, adresse, taille, "#/reglages")
+    page.get_by_role("heading", name="Simuler un journal").wait_for()
+    page.evaluate("""async () => { for (let i = 0; i < 6; i++) await fetch('/api/essais', {method: 'POST',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({personne_id: 1, journal: 'gazette'})}) }""")
+    page.reload()
+    bloc = page.locator("details[data-repliable]", has=page.locator("summary", has_text="Essais en cours"))
+    bloc.wait_for()
+    assert int(bloc.locator("summary span[aria-label]").first.inner_text()) == 6
+    assert bloc.get_attribute("open") is None
+    assert not bloc.locator("li").first.is_visible()
+    bloc.locator("summary").click()
+    assert bloc.get_attribute("open") is not None
+    assert bloc.locator("li").first.is_visible()
+    assert bloc.locator("summary").bounding_box()["height"] >= 44
+    sans_debordement(page)
+    for _ in range(2):                                              # 6 → 4 essais : au rechargement, la liste est ouverte
+        bloc.get_by_role("button", name="Supprimer").first.click()
+        page.wait_for_timeout(300)
+    page.reload()
+    bloc = page.locator("details[data-repliable]", has=page.locator("summary", has_text="Essais en cours"))
+    bloc.wait_for()
+    assert int(bloc.locator("summary span[aria-label]").first.inner_text()) == 4
+    assert bloc.get_attribute("open") is not None
+    while bloc.get_by_role("button", name="Supprimer").count():     # on nettoie : la démo est partagée entre les tests
+        bloc.get_by_role("button", name="Supprimer").first.click()
+        page.wait_for_timeout(300)
+    assert erreurs == []

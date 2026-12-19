@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // 0.28 : « Good Evening Europe! », l'édition spéciale Eurovision — un numéro par soirée Douze points clôturée.
   // Relecture élément par élément (commune avec la Gazette et La Récidive) à gauche, aperçu des 4 pages à droite.
   // Tout ce qui est calculé (podiums, palmarès, qualifiés…) vient de Douze points : on le valide tel quel. On choisit
@@ -237,7 +238,8 @@
           {@render alerte(4)}
           <h2 class="etiquette mb-2">Page 4 · les jumeaux de vote ({duos.length})</h2>
           {#if !v.immich}<p class="mb-2 text-xs text-muted-foreground">Immich n'est pas réglé (GAZETTE_IMMICH_CLE) : les duos sont imprimés sur fond du logo.</p>{/if}
-          <ul class="grid gap-3 sm:grid-cols-2">
+          <Repliable titre="Les duos" nombre={duos.length}>
+          <ul class="grid gap-3 p-2 sm:grid-cols-2">
             {#each duos as x (x.cle)}
               <li class="min-w-0">
                 <Element cle="duo:{x.cle}" page={4} titre={x.noms} valeur={{ p: x.photo, r: x.retiree }}
@@ -255,6 +257,7 @@
               </li>
             {:else}<li class="text-sm text-muted-foreground">Pas de jumeaux de vote ce soir.</li>{/each}
           </ul>
+          </Repliable>
           {#if v.livret === 'qualifies'}
             <Element cle="rdv" page={4} titre="Rendez-vous samedi" valeur={[v.demi.favoris, v.demi.date_finale]}>
               <p class="text-sm">Nos favoris : {v.demi.favoris.join(', ') || '—'}{v.demi.date_finale ? ` · finale le ${dateLongue(v.demi.date_finale)}` : ''}</p>

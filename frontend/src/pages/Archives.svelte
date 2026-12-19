@@ -1,4 +1,5 @@
 <script>
+  import Repliable from '$lib/components/Repliable.svelte'
   // 0.20 : les anciens numéros — chaque Gazette et chaque Récidive approuvée dont le séjour est fini — rangés par
   // année, avec la lecture, les PDF et la réimpression. Ils quittent la liste Livrets.
   import { onMount } from 'svelte'
@@ -51,8 +52,8 @@
   {/if}
   {#each parAnnee as [an, items]}
     <section class="mb-6" aria-label="Archives {an}">
-      <h2 class="etiquette mb-3">{an}</h2>
-      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Numéros de {an}">
+      <Repliable titre={an} nombre={items.length}>
+      <ul class="grid gap-3 p-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Numéros de {an}">
         {#each items as a (a.journal + a.id)}
           <li class="flex h-full flex-col gap-2 rounded-2xl border bg-card p-4">
             <a href={a.lien} class="flex flex-col gap-1 hover:text-primary">
@@ -77,6 +78,7 @@
           </li>
         {/each}
       </ul>
+      </Repliable>
     </section>
   {/each}
 {:else if !erreur}

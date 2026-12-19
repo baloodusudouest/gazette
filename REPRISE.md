@@ -2,6 +2,8 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.36.0 (19 décembre 2026)** : listes repliables (socle 0.15.0) — `Repliable` dans À traiter, Livrets, Archives, Réglages, Livret (page 2, chronologie) et Eurovision (duos) ; liste complète dans CHANGELOG. Jamais essayé sur la vraie installation : l'affichage sur PC et iPhone réels.
+
 > **0.35.2 (18 décembre 2026)** : Prêt pour Immich 4 — recherches Immich en forme structurée (`filter`, `cursor`), valable en 3.4 et en 4.0. Jamais essayé sur la vraie installation.
 
 ## État (18/12/2026) — 0.35.2 : recherches Immich par curseur. Jamais essayé sur la vraie installation.
