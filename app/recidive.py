@@ -66,8 +66,8 @@ def precedent(sejours: list[dict], du: str, dernier_avant: str = "") -> dict | N
 def accroche(genre: str, prenom: str, j: dict | None = None) -> str:
     """Le sous-titre de « La Récidive », accordé au genre de la fiche carnet (inconnu : avec le prénom).
     0.18 : modèles réglables (Réglages › La Récidive)."""
-    from . import journal
-    return journal.r_accroche(j or journal.DEFAUTS, genre, prenom)
+    from . import publication
+    return publication.r_accroche(j or publication.DEFAUTS, genre, prenom)
 
 
 def titre_une(nom: str) -> str:
@@ -86,8 +86,8 @@ def salut(genre: str, prenom: str) -> str:
 
 def mot_par_defaut(genre: str, prenom: str, j: dict | None = None) -> str:
     """0.18 : modèle réglable (Réglages › La Récidive, « Droit de réponse par défaut »)."""
-    from . import journal
-    return journal.r_mot(j or journal.DEFAUTS, salut(genre, prenom), prenom)
+    from . import publication
+    return publication.r_mot(j or publication.DEFAUTS, salut(genre, prenom), prenom)
 
 
 def date_photo(iso: str) -> str:
@@ -99,7 +99,7 @@ def date_photo(iso: str) -> str:
 
 
 def complices(noms: list[str]) -> str:
-    """0.24.2 : « Mickaël », « Mickaël et Anaïs », « Mickaël, Anaïs et Violène », au-delà « Mickaël, Anaïs et leurs complices »."""
+    """0.24.2 : « Bastien », « Bastien et Clémence », « Bastien, Clémence et Rosalie », au-delà « Bastien, Clémence et leurs complices »."""
     noms = [n for n in noms if n][:4]
     if not noms:
         return ""
@@ -112,7 +112,7 @@ def complices(noms: list[str]) -> str:
 
 def legende(photo: dict, avec_gens: bool = True) -> str:
     """Légende de gabarit (modifiable à la relecture) : rien d'inventé, la date du cliché ; 0.24.2 : et les personnes
-    reconnues par Immich sur la photo avec l'invité (« Cliché du 28 juin 2007, avec Mickaël et Anaïs, … »)."""
+    reconnues par Immich sur la photo avec l'invité (« Cliché du 28 juin 2007, avec Bastien et Clémence, … »)."""
     gens = complices(((photo.get("contexte") or {}).get("sur_photo") or [])) if avec_gens else ""
     avec = f", avec {gens}" if gens else ""
     if photo.get("ancien"):

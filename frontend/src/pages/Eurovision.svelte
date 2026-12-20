@@ -6,15 +6,18 @@
   // seulement le N°, les images gardées, la photo de chaque duo et les 2 ou 3 commentaires (tirés au hasard, sans IA).
   // « Approuver » contrôle qu'aucune page ne déborde ; puis la parution est notée dans carnet pour chaque invité lié.
   import { onMount, setContext } from 'svelte'
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import Download from '@lucide/svelte/icons/download'
   import Shuffle from '@lucide/svelte/icons/shuffle'
   import { api } from '$lib/api.js'
   import { Button } from '$lib/components/ui/button/index.js'
-  import Etat from '$lib/Etat.svelte'
+  import EnTete from '$lib/EnTete.svelte'
+  import Gestes from '$lib/Gestes.svelte'
+  import Attente from '$lib/components/Attente.svelte'
+  import BoutonMaintenu from '$lib/components/BoutonMaintenu.svelte'
+  import { retourDe } from '$lib/navigation.svelte.js'
   import Element from '$lib/Element.svelte'
   import Relecture from '$lib/Relecture.svelte'
-  import { dateLongue } from '$lib/format.js'
+  import { dateCourte } from '$lib/dates.ts'
 
   let { id, onchange, ondeconnecte } = $props()
   let d = $state(null)
@@ -88,11 +91,10 @@
     try { await api.post(`/api/eurovisions/${id}/tirer`, geste); await lire() } catch (err) { message = err.message }
   }
   async function refaire() {
-    if (!confirm('Refaire ce numéro avec la nouvelle version du résultat ? Il repasse à relire (le numéro déjà imprimé ne change pas).')) return
     try { await api.post(`/api/eurovisions/${id}/refaire`); await lire(); onchange?.() } catch (err) { message = err.message }
   }
   async function ignorerVersion() {
-    await api.post(`/api/eurovisions/${id}/ignorer-version`); await lire(); onchange?.()
+    try { await api.post(`/api/eurovisions/${id}/ignorer-version`); await lire(); onchange?.() } catch (err) { message = err.message }
   }
   function autrePhoto(x) {
     const i = x.photos.indexOf(x.photo)
@@ -108,70 +110,63 @@
 
 {#snippet alerte(p)}
   {#if trop[p]}
-    <p class="mb-3 rounded-lg border border-destructive/60 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+    <p class="mb-3 rounded-lg border border-destructive/60 bg-destructive/10 px-3 py-2 text-secondaire text-destructive" role="alert">
       Page {p} trop pleine à l'impression (il manque environ {Math.ceil(trop[p] / 3.78)} mm) : retire un commentaire ou une image, puis Enregistrer.</p>
   {/if}
 {/snippet}
 
 {#snippet liste(titre, items)}
   {#if items?.length}
-    <div class="min-w-0"><span class="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">{titre}</span>
-      <ol class="mt-0.5 list-decimal pl-5 text-sm">{#each items as x}<li>{x}</li>{/each}</ol></div>
+    <div class="min-w-0"><span class="text-petit font-medium tracking-wide text-muted-foreground uppercase">{titre}</span>
+      <ol class="mt-0.5 list-decimal pl-5 text-secondaire">{#each items as x}<li>{x}</li>{/each}</ol></div>
   {/if}
 {/snippet}
 
 {#if d}
-  <header class="sticky top-0 z-10 -mx-2 mb-5 flex flex-wrap items-end justify-between gap-3 bg-background/90 px-2 py-2 backdrop-blur">
-    <div class="min-w-0">
-      <a href="#/a-traiter" class="mb-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" aria-hidden="true" />À traiter</a>
-      <p class="etiquette">{v.titre} · {v.livret === 'qualifies' ? 'livret « qualifiés »' : 'livret « finale »'}</p>
-      <h1 class="titre flex flex-wrap items-center gap-3">{v.soiree.nom} <Etat etat={n.etat} /></h1>
-      <p class="mt-1 text-sm text-muted-foreground">{v.soiree.date ? dateLongue(v.soiree.date) : ''} · résultat de Douze points, version {n.version}{v.avec_jury ? '' : ' · sans jury (rien sur le jury)'}</p>
-    </div>
-    <div class="flex flex-wrap gap-2">
-      <Button variant="outline" onclick={enregistrer} disabled={!modifie || attente !== ''}>{attente === 'enregistrer' ? 'Enregistrement…' : 'Enregistrer'}</Button>
-      <Button onclick={approuver} disabled={attente !== '' || n.etat === 'approuve' && !modifie}>
-        {attente === 'approuver' ? 'Contrôle…' : n.etat === 'approuve' && !modifie ? 'Approuvé' : 'Approuver'}</Button>
-    </div>
-  </header>
+  <EnTete retour={retourDe('a-traiter')} surtitre={`${v.titre} · ${v.livret === 'qualifies' ? 'livret « qualifiés »' : 'livret « finale »'}`} nom={v.soiree.nom} etat={n.etat}>
+    {#snippet soustitre()}{v.soiree.date ? dateCourte(v.soiree.date) : ''} · résultat de Douze points, version {n.version}{v.avec_jury ? '' : ' · sans jury (rien sur le jury)'}{/snippet}
+    {#snippet boutons()}
+      <Gestes {modifie} {attente} etat={n.etat} onenregistrer={() => enregistrer()} onapprouver={approuver} />
+    {/snippet}
+  </EnTete>
 
   {#if n.essai}
-    <p class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/60 px-4 py-2 text-sm" role="status">
+    <p class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/60 px-4 py-2 text-secondaire" role="status">
       <span>Numéro d'essai (simulation) : il ne compte jamais (ni carnet, ni archives, ni À traiter).</span>
-      <button type="button" class="text-xs underline hover:text-destructive" onclick={async () => { await api.del(`/api/essais/eurovision/${id}`); location.hash = '#/reglages' }}>Supprimer l'essai</button>
+      <BoutonMaintenu forme="bouton" nom="Supprimer l'essai" onconfirme={async () => { try { await api.del(`/api/essais/eurovision/${id}`); location.hash = '#/reglages' } catch (err) { message = err.message } }} />
     </p>
   {/if}
   {#if d.nouvelle_version}
-    <p class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/60 px-4 py-2 text-sm" role="status">
-      <span>Nouvelle version du résultat dans Douze points (version {n.version_dispo}). Ce numéro a paru avec la version {n.version} : il ne change pas tout seul.</span>
-      <span class="flex gap-2"><Button size="sm" onclick={refaire}>Refaire le numéro</Button><Button size="sm" variant="outline" onclick={ignorerVersion}>Garder tel quel</Button></span>
+    <p class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/60 px-4 py-2 text-secondaire" role="status">
+      <span>Nouvelle version du résultat dans Douze points (version {n.version_dispo}). Ce numéro a paru avec la version {n.version} : il ne change pas tout seul. « Refaire le numéro » le repasse à relire (le numéro déjà imprimé ne change pas).</span>
+      <span class="flex gap-2"><Button size="sm" variant="relancer" onclick={refaire}>Refaire le numéro</Button><Button size="sm" variant="outline" onclick={ignorerVersion}>Garder tel quel</Button></span>
     </p>
   {/if}
-  {#if message}<p class="mb-4 rounded-xl border px-4 py-2 text-sm" role="status">{message}</p>{/if}
-  {#if n.erreur}<p class="mb-4 rounded-xl border border-destructive/60 px-4 py-2 text-sm text-destructive" role="alert">{n.erreur}</p>{/if}
+  {#if message}<p class="mb-4 rounded-xl border px-4 py-2 text-secondaire" role="status">{message}</p>{/if}
+  {#if n.erreur}<p class="mb-4 rounded-xl border border-destructive/60 px-4 py-2 text-secondaire text-destructive" role="alert">{n.erreur}</p>{/if}
 
   <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
     <div class="grid min-w-0 content-start gap-4">
-      <Relecture {restants} {total} bind:revoir {approuver} {attente} etat={n.etat} {modifie} journal="le numéro" />
+      <Relecture {restants} {total} bind:revoir />
       <div class="grid min-w-0 content-start gap-4" class:hidden={fini && !revoir}>
         <section class="min-w-0 rounded-2xl border bg-card p-4 {cadre(1)}" aria-label="Une">
           {@render alerte(1)}
           <h2 class="etiquette mb-2">Page 1 · la une</h2>
           <Element cle="une" page={1} titre="N° et invité en une" valeur={{ n: numero, u: v.une?.phrase ?? '' }}>
-            <label class="grid gap-1 text-sm"><span class="etiquette">N° (imprimé)</span>
+            <label class="grid gap-1 text-secondaire"><span class="etiquette">N° (imprimé)</span>
               <input class="min-w-0 rounded-lg border bg-background px-2 py-1" maxlength="60" placeholder={v.numero_defaut} bind:value={numero} oninput={toucher} /></label>
-            <p class="text-xs text-muted-foreground">Vide : « {v.numero_defaut} » (année, évènement, type).</p>
-            <p class="mt-1 text-sm">{v.livret === 'qualifies' ? 'Le meilleur flair' : 'Le plus proche du vrai'} : {v.une ? v.une.phrase : 'personne (aucun classement complet)'}</p>
+            <p class="text-petit text-muted-foreground">Vide : « {v.numero_defaut} » (année, évènement, type).</p>
+            <p class="mt-1 text-secondaire">{v.livret === 'qualifies' ? 'Le meilleur flair' : 'Le plus proche du vrai'} : {v.une ? v.une.phrase : 'personne (aucun classement complet)'}</p>
           </Element>
           <Element cle="images" page={1} titre="Images de l'évènement" valeur={images}>
-            {#if !v.images.length}<p class="text-sm text-muted-foreground">Aucune image dans Douze points : pastille « 12 points » et bandeau bleu nuit.</p>{/if}
+            {#if !v.images.length}<p class="text-secondaire text-muted-foreground">Aucune image dans Douze points : pastille « 12 points » et bandeau bleu nuit.</p>{/if}
             <ul class="grid gap-2 sm:grid-cols-2" aria-label="Images de l'évènement">
               {#each v.images as im (im.sorte)}
                 <li class="flex min-w-0 items-center gap-2 rounded-lg border p-2">
                   {#if im.presente}<img src={`/api/eurovisions/${id}/image/${im.sorte}`} alt={NOMS[im.sorte]} class="size-14 shrink-0 rounded object-cover {images[im.sorte] ? '' : 'opacity-30'}" />
-                  {:else}<span class="grid size-14 shrink-0 place-items-center rounded bg-muted text-[0.6rem] text-muted-foreground">illisible</span>{/if}
-                  <span class="grid min-w-0 flex-1 text-sm"><b>{NOMS[im.sorte]}</b><span class="text-xs text-muted-foreground">{ROLES[im.sorte]}{v.image_une === im.sorte ? ' · en une' : ''}</span></span>
-                  <label class="flex shrink-0 items-center gap-1 text-xs"><input type="checkbox" bind:checked={images[im.sorte]} onchange={toucher} />Garder</label>
+                  {:else}<span class="grid size-14 shrink-0 place-items-center rounded bg-muted text-mini text-muted-foreground">illisible</span>{/if}
+                  <span class="grid min-w-0 flex-1 text-secondaire"><b>{NOMS[im.sorte]}</b><span class="text-petit text-muted-foreground">{ROLES[im.sorte]}{v.image_une === im.sorte ? ' · en une' : ''}</span></span>
+                  <label class="flex shrink-0 items-center gap-1 text-petit"><input type="checkbox" bind:checked={images[im.sorte]} onchange={toucher} />Garder</label>
                 </li>
               {/each}
             </ul>
@@ -209,7 +204,7 @@
                 {@render liste('On les pleure', v.demi.pleure)}
                 {@render liste('On les déteste', v.demi.deteste)}
                 {@render liste('Le flair des invités (haut seulement)', v.palmares.map((x) => `${x.prenom} : ${x.trouves} sur ${x.sur}`))}
-                <p class="text-sm">Coup de cœur : {v.demi.coup_de_coeur || '—'} · Nul point : {v.demi.nul_point || '—'}</p>
+                <p class="text-secondaire">Coup de cœur : {v.demi.coup_de_coeur || '—'} · Nul point : {v.demi.nul_point || '—'}</p>
               {:else}
                 {@render liste('Bien vu', v.mieux)}
                 {@render liste('Raté', v.rates)}
@@ -221,23 +216,23 @@
             <h3 class="etiquette">Entendu dans le salon ({commentaires.length})</h3>
             <Button size="sm" variant="outline" onclick={() => tirer({})} disabled={!v.commentaires_dispo}><Shuffle class="size-3.5" aria-hidden="true" />Nouveau tirage</Button>
           </div>
-          <p class="mb-2 text-xs text-muted-foreground">2 ou 3 commentaires tirés au hasard parmi les {v.commentaires_dispo} de la soirée (aucune IA). Tous restent dans la fiche PDF de Douze points.</p>
+          <p class="mb-2 text-petit text-muted-foreground">2 ou 3 commentaires tirés au hasard parmi les {v.commentaires_dispo} de la soirée (aucune IA). Tous restent dans la fiche PDF de Douze points.</p>
           <ul class="grid gap-1.5">
             {#each commentaires as c (c.cle)}
               <li class="min-w-0">
                 <Element cle="comm:{c.cle}" page={3} titre="{c.prenom} · {c.pays}" valeur={c.texte} changer="Un autre, tiré au hasard"
                          onchanger={() => tirer({ remplacer: c.cle })} onrefuser={() => tirer({ refuser: c.cle })}>
-                  <p class="font-serif text-sm italic">« {c.texte} »</p>
+                  <p class="font-serif text-secondaire italic">« {c.texte} »</p>
                 </Element>
               </li>
-            {:else}<li class="text-sm text-muted-foreground">Aucun commentaire imprimé.</li>{/each}
+            {:else}<li class="text-secondaire text-muted-foreground">Aucun commentaire imprimé.</li>{/each}
           </ul>
         </section>
 
         <section class="min-w-0 rounded-2xl border bg-card p-4 {cadre(4)}" aria-label="Page 4">
           {@render alerte(4)}
           <h2 class="etiquette mb-2">Page 4 · les jumeaux de vote ({duos.length})</h2>
-          {#if !v.immich}<p class="mb-2 text-xs text-muted-foreground">Immich n'est pas réglé (GAZETTE_IMMICH_CLE) : les duos sont imprimés sur fond du logo.</p>{/if}
+          {#if !v.immich}<p class="mb-2 text-petit text-muted-foreground">Immich n'est pas réglé (GAZETTE_IMMICH_CLE) : les duos sont imprimés sur fond du logo.</p>{/if}
           <Repliable titre="Les duos" nombre={duos.length}>
           <ul class="grid gap-3 p-2 sm:grid-cols-2">
             {#each duos as x (x.cle)}
@@ -249,27 +244,27 @@
                     {#if x.photo && !x.retiree}
                       <img src={`/api/eurovisions/${id}/photo/${x.photo}`} alt="Photo du duo {x.noms}" loading="lazy" class="size-full object-cover" />
                     {:else}
-                      <span class="grid size-full place-items-center text-sm text-muted-foreground">{x.photos.length ? 'photo retirée : fond du logo' : 'pas de photo : fond du logo'}</span>
+                      <span class="grid size-full place-items-center text-secondaire text-muted-foreground">{x.photos.length ? 'photo retirée : fond du logo' : 'pas de photo : fond du logo'}</span>
                     {/if}
                   </div>
-                  {#if x.retiree && x.photos.length}<button type="button" class="text-xs text-muted-foreground underline hover:text-foreground" onclick={() => { x.retiree = false; x.photo = x.photo || x.photos[0]; toucher() }}>Remettre la photo</button>{/if}
+                  {#if x.retiree && x.photos.length}<Button size="sm" variant="outline" onclick={() => { x.retiree = false; x.photo = x.photo || x.photos[0]; toucher() }}>Remettre la photo</Button>{/if}
                 </Element>
               </li>
-            {:else}<li class="text-sm text-muted-foreground">Pas de jumeaux de vote ce soir.</li>{/each}
+            {:else}<li class="text-secondaire text-muted-foreground">Pas de jumeaux de vote ce soir.</li>{/each}
           </ul>
           </Repliable>
           {#if v.livret === 'qualifies'}
             <Element cle="rdv" page={4} titre="Rendez-vous samedi" valeur={[v.demi.favoris, v.demi.date_finale]}>
-              <p class="text-sm">Nos favoris : {v.demi.favoris.join(', ') || '—'}{v.demi.date_finale ? ` · finale le ${dateLongue(v.demi.date_finale)}` : ''}</p>
+              <p class="text-secondaire">Nos favoris : {v.demi.favoris.join(', ') || '—'}{v.demi.date_finale ? ` · finale le ${dateCourte(v.demi.date_finale)}` : ''}</p>
             </Element>
           {/if}
         </section>
 
-        <section class="min-w-0 rounded-2xl border bg-card p-4 text-sm" aria-label="Carnet">
+        <section class="min-w-0 rounded-2xl border bg-card p-4 text-secondaire" aria-label="Carnet">
           <h2 class="etiquette mb-2">À l'approbation</h2>
           <p class="text-muted-foreground">La parution est notée sur la fiche carnet (« Journaux parus ») de chaque invité lié :</p>
-          <ul class="mt-1 flex flex-wrap gap-2">{#each d.carnet as i}<li class="rounded-full border px-2 py-0.5 text-xs {i.carnet ? 'border-valide/60' : 'text-muted-foreground'}">{i.prenom}{i.carnet ? '' : ' · pas dans carnet'}</li>{/each}</ul>
-          {#if n.carnet}<p class="mt-2 text-xs text-muted-foreground">Dernier envoi : {n.carnet}.</p>{/if}
+          <ul class="mt-1 flex flex-wrap gap-2">{#each d.carnet as i}<li class="rounded-full border px-2 py-0.5 text-petit {i.carnet ? 'border-valide/60' : 'text-muted-foreground'}">{i.prenom}{i.carnet ? '' : ' · pas dans carnet'}</li>{/each}</ul>
+          {#if n.carnet}<p class="mt-2 text-petit text-muted-foreground">Dernier envoi : {n.carnet}.</p>{/if}
         </section>
       </div>
     </div>
@@ -277,7 +272,7 @@
     <aside class="lg:sticky lg:top-6 lg:self-start" aria-label="Aperçu">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 class="etiquette">Aperçu{modifie ? ' (enregistre pour mettre à jour)' : ''}</h2>
-        <span class="flex gap-3 text-xs">
+        <span class="flex gap-3 text-petit">
           <a class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground" href={`/api/eurovisions/${id}/pdf?mode=impose`}><Download class="size-3.5" aria-hidden="true" />PDF à imprimer</a>
           <a class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground" href={`/api/eurovisions/${id}/pdf?mode=lecture`}><Download class="size-3.5" aria-hidden="true" />PDF lecture</a>
         </span>
@@ -288,11 +283,11 @@
                   style="position:absolute;top:0;left:0;width:600px;height:3480px;border:0;transform:scale({echelle});transform-origin:0 0"></iframe>
         </div>
       </div>
-      <p class="mt-2 text-xs text-muted-foreground">Impression : A4 paysage, recto-verso bord court, puis plier en deux. Le PDF lecture sert aux absents.</p>
+      <p class="mt-2 text-petit text-muted-foreground">Impression : A4 paysage, recto-verso bord court, puis plier en deux. Le PDF lecture sert aux absents.</p>
     </aside>
   </div>
 {:else if message}
-  <p class="text-sm text-destructive" role="alert">{message}</p>
+  <p class="text-secondaire text-destructive" role="alert">{message}</p>
 {:else}
-  <p class="text-sm text-muted-foreground">Lecture…</p>
+  <Attente forme="liste" nombre={3} libelle="Lecture du numéro" />
 {/if}

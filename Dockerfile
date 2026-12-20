@@ -31,6 +31,8 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 WORKDIR /app
 COPY app ./app
+# 0.37.0 : /api/changelog (bas du rail) lit /app/CHANGELOG.md, à côté du dossier app/
+COPY CHANGELOG.md ./CHANGELOG.md
 COPY --from=interface /app/static ./app/static
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod 755 /entrypoint.sh

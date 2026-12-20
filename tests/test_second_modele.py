@@ -2,7 +2,7 @@
 GAZETTE_OLLAMA_MODELE, on régénère avec le réglage « modele_second »). Données inventées."""
 import pytest
 
-from app import journal, main
+from app import main, publication
 from app import ollama as O
 from tests.test_recidive import _deux_sejours, monter  # noqa: F401
 
@@ -56,7 +56,7 @@ def test_reglage_par_defaut_et_sauvegarde(monter):
     assert c.put("/api/reglages", json={"modele_second": "qwen 2.5"}).status_code == 400        # pas d'espace
     assert c.put("/api/reglages", json={"modele_second": ""}).status_code == 200                 # vide : permis
     assert c.get("/api/reglages").json()["reglages"]["modele_second"] == ""
-    assert "modele_second" in main._journal() and not main.maison.est_secret("modele_second")    # part à la sauvegarde
+    assert "modele_second" in main._publication() and not main.maison.est_secret("modele_second")    # part à la sauvegarde
 
 
 def test_second_modele_sur_les_sept_routes(monter):
@@ -92,7 +92,7 @@ def test_reglage_vide_refus_400(monter):
     main.ETAT["ollama"] = O.Ollama("http://pc:11434", lire=faux)
     pid, rid, photo = _pret(c)
     b = main.ETAT["base"]
-    journal.enregistrer(b, {**journal.charger(b), "modele_second": ""})
+    publication.enregistrer(b, {**publication.charger(b), "modele_second": ""})
     for chemin, corps in _routes(pid, rid, photo):
         r = c.post(chemin, json={**corps, "second": True})
         assert r.status_code == 400 and "Second modèle" in r.json()["detail"], chemin

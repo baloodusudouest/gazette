@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import journal, main
+from app import main, publication
 from app.config import Config
 from tests import fixtures as F
 
@@ -19,7 +19,7 @@ def client(tmp_path):
                               sources_actives=False, synchrone=True, jeton_ha=JETON)
     with TestClient(main.app) as c:
         b = main.ETAT["base"]
-        journal.enregistrer(b, {**journal.charger(b), "titre": "Le Journal de Test", "signature": "Les hôtes de test",
+        publication.enregistrer(b, {**publication.charger(b), "titre": "Le Journal de Test", "signature": "Les hôtes de test",
                                 "lieu": "Testville"})
         for cle, contenu in {"wp:fr:Juillet 1988": F.MOIS_PUCES, "wp:fr:Juin 1988": "", "wp:fr:1988 en France": F.ANNEE_FRANCE,
                              "wp:fr:1988": F.ANNEE_MONDE, "wp:fr:7 juillet": F.JOUR, "lar:1988-07": F.LAROUSSE,
@@ -114,7 +114,7 @@ def test_porte_ha_et_a_traiter(client):
     etat = client.get("/ha/etat", headers={"Authorization": f"Bearer {JETON}"}).json()
     assert etat["fiches_manquantes"] == 1 and etat["anniversaires"] == 1
     # Créer la fiche manquante relie l'invité au séjour
-    client.post("/api/personnes", json={"nom": "Dominique Inconnu", "naissance": "1970-01-15"})
+    client.post("/api/personnes", json={"nom": "Dominique Inconnu", "naissance": "1970-07-15"})
     assert client.get("/api/a-traiter").json()["fiches"] == []
     # Ajouter la phrase au mot ferme la tuile
     a = client.get("/api/a-traiter").json()["anniversaires"][0]

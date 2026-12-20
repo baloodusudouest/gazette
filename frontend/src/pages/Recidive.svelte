@@ -1,10 +1,9 @@
 <script>
-  // 0.9 : une édition de La Récidive (journal à scandale, à partir du 2e séjour) — relecture à gauche (N°, accroche,
+  // 0.9 : une édition de La Récidive (publication à scandale, à partir du 2e séjour) — relecture à gauche (N°, accroche,
   // photos et légendes, retrait, mot des hôtes), aperçu des 4 pages à droite. « Approuver » contrôle d'abord
   // qu'aucune page ne déborde. Rien ne s'imprime sans approbation. Légendes de gabarit ; 0.9.1 : Julien décrit une
   // photo en quelques mots, l'IA du PC propose 5 titres (60 caractères au plus), il en choisit un ou écrit le sien.
   import { onMount, onDestroy, setContext } from 'svelte'
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import Download from '@lucide/svelte/icons/download'
   import EyeOff from '@lucide/svelte/icons/eye-off'
   import Eye from '@lucide/svelte/icons/eye'
@@ -14,13 +13,18 @@
   import NotebookPen from '@lucide/svelte/icons/notebook-pen'
   import { api } from '$lib/api.js'
   import { Button } from '$lib/components/ui/button/index.js'
-  import Etat from '$lib/Etat.svelte'
   import Element from '$lib/Element.svelte'
   import AutresIa from '$lib/AutresIa.svelte'
   import Relecture from '$lib/Relecture.svelte'
   import SupprimerEdition from '$lib/SupprimerEdition.svelte'
   import { enfiler } from '$lib/fileIa.svelte.js'
-  import { dateCourte, dateLongue } from '$lib/format.js'
+  import { dateCourte } from '$lib/dates.ts'
+  import EnTete from '$lib/EnTete.svelte'
+  import Gestes from '$lib/Gestes.svelte'
+  import Proposition from '$lib/Proposition.svelte'
+  import Attente from '$lib/components/Attente.svelte'
+  import BoutonMaintenu from '$lib/components/BoutonMaintenu.svelte'
+  import { retourDe } from '$lib/navigation.svelte.js'
 
   let { id, onchange, ondeconnecte } = $props()
   let d = $state(null)
@@ -240,11 +244,14 @@
     catch (err) { message = err.message }
     attente = ''
   }
+  let toutRefaire = $state(false)          // confirmation sur place de « Tout refaire » (jamais de boîte du navigateur)
   async function preparer(completer) {
-    if (!completer && !confirm('Refaire le choix des photos depuis Immich ? Les légendes écrites sont perdues ; le mot, l\'accroche et le N° corrigé sont gardés.')) return
-    if (modifie) await api.put(`/api/recidives/${id}`, corps())
-    await api.post(`/api/recidives/${id}/preparer`, { completer })
-    await lire()
+    toutRefaire = false
+    try {
+      if (modifie) await api.put(`/api/recidives/${id}`, corps())
+      await api.post(`/api/recidives/${id}/preparer`, { completer })
+      await lire()
+    } catch (err) { message = err.message }
   }
   function basculer(p) { p.retiree = !p.retiree; toucher() }
   // 0.17 : gestes des éléments
@@ -296,16 +303,16 @@
 
 {#snippet alerte(n)}
   {#if trop[n]}
-    <p class="mb-3 rounded-lg border border-destructive/60 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+    <p class="mb-3 rounded-lg border border-destructive/60 bg-destructive/10 px-3 py-2 text-secondaire text-destructive" role="alert">
       Page {n} trop pleine à l'impression (il manque environ {Math.ceil(trop[n] / 3.78)} mm) : raccourcis un texte de cette page, puis Enregistrer pour revérifier.</p>
   {/if}
 {/snippet}
 
 {#snippet ia(cible, description, props, ecrire, choisir, photo)}
   <div class="mt-2 grid min-w-0 gap-1.5 rounded-lg border border-dashed p-2">
-    <span class="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">Pour l'IA (non imprimé)</span>
+    <span class="text-petit font-medium tracking-wide text-muted-foreground uppercase">Pour l'IA (non imprimé)</span>
     <div class="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <input class="w-full min-w-0 rounded-lg border bg-background px-2 py-1 text-sm" maxlength="400" value={description}
+      <input class="w-full min-w-0 rounded-lg border bg-background px-2 py-1 text-secondaire" maxlength="400" value={description}
              oninput={(e) => ecrire(e.currentTarget.value)} placeholder={cible === 'une' ? "Décris la photo de la une (l'IA proposera 5 gros titres)" : "Décris cette photo (l'IA proposera 5 légendes)"}
              aria-label={cible === 'une' ? 'Description de la photo de la une' : 'Description de la photo'} />
       <Button size="sm" variant="outline" class="shrink-0" onclick={() => piocher('titre', cible)} disabled={demande === `banque:titre:${cible}`}
@@ -314,11 +321,11 @@
       <Button size="sm" variant="outline" class="shrink-0" onclick={() => proposer(cible)} disabled={demande === cible || !pret(description, photo)}>
         <Sparkles class="size-3.5" aria-hidden="true" />{demande === cible ? '…' : '5 titres'}</Button>
     </div>
-    {#if ctxTexte(photo)}<p class="text-[0.7rem] break-words text-muted-foreground">Immich · {ctxTexte(photo)}</p>{/if}
+    {#if ctxTexte(photo)}<p class="text-petit break-words text-muted-foreground">Immich · {ctxTexte(photo)}</p>{/if}
     {#if props.length}
       <ul class="grid gap-1" aria-label="Propositions de l'IA">
         {#each props as t}
-          <li><button type="button" class="w-full rounded-md px-2 py-1 text-left text-sm break-words whitespace-normal hover:bg-secondary" onclick={() => choisir(t)}>« {t} » <span class="text-xs text-muted-foreground">{t.length}</span></button></li>
+          <li><Proposition onclick={() => choisir(t)}>« {t} » <span class="text-petit text-muted-foreground">{t.length}</span></Proposition></li>
         {/each}
         <li><AutresIa modele={modeles[cible]} {second} attente={demande === cible} onautres={() => proposer(cible, true)} /></li>
       </ul>
@@ -327,54 +334,45 @@
 {/snippet}
 
 {#if d}
-  <header class="sticky top-0 z-10 -mx-2 mb-5 flex flex-wrap items-end justify-between gap-3 bg-background/90 px-2 py-2 backdrop-blur">
-    <div>
-      <a href="#/livrets" class="mb-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft class="size-4" aria-hidden="true" />Livrets</a>
-      <p class="etiquette">La Récidive · N° {ed.numero_main ?? ed.numero}</p>
-      <h1 class="titre flex flex-wrap items-center gap-3">{d.personne.nom} <Etat etat={ed.etat} /></h1>
-      <p class="mt-1 text-sm text-muted-foreground">Séjour du {dateLongue(ed.sejour_du)}
-        {#if ed.precedent} · photos depuis le {dateLongue(ed.precedent.du)}{/if}
-        · {ed.trouvees} photo{ed.trouvees > 1 ? 's' : ''} trouvée{ed.trouvees > 1 ? 's' : ''} dans Immich</p>
-    </div>
-    <div class="flex flex-wrap gap-2">
+  <EnTete retour={retourDe('livrets')} surtitre={`La Récidive · N° ${ed.numero_main ?? ed.numero}`} nom={d.personne.nom} etat={ed.etat}>
+    {#snippet soustitre()}Séjour du {dateCourte(ed.sejour_du)}{#if ed.precedent} · photos depuis le {dateCourte(ed.precedent.du)}{/if}
+      · {ed.trouvees} photo{ed.trouvees > 1 ? 's' : ''} trouvée{ed.trouvees > 1 ? 's' : ''} dans Immich{/snippet}
+    {#snippet boutons()}
       <Button variant="outline" onclick={proposerTout} disabled={lot !== null || demande !== '' || !['a_relire', 'approuve'].includes(ed.etat)}
               title="Tout proposer par l'IA du PC : gros titre, légendes, rumeurs, courrier, horoscope, droit de réponse">
         <Sparkles class="size-4" aria-hidden="true" />{lot ? `IA ${lot.fait}/${lot.total}…` : 'IA'}</Button>
-      <!-- 0.23 : la fiche complète de la personne (carnet 2.33), aussi depuis le bloc « Pour l'IA » des rumeurs -->
       <Button variant="outline" href={`#/fiche/${d.personne.id}?retour=recidive/${id}`} title="Tout ce qu'on sait de la personne, pour l'IA (rangé dans carnet)">
         <NotebookPen class="size-4" aria-hidden="true" />Fiche complète</Button>
-      <Button variant="outline" onclick={enregistrer} disabled={!modifie || attente !== ''}>{attente === 'enregistrer' ? 'Enregistrement…' : 'Enregistrer'}</Button>
-      <Button onclick={approuver} disabled={attente !== '' || !['a_relire', 'approuve'].includes(ed.etat) || ed.etat === 'approuve' && !modifie}>
-        {attente === 'approuver' ? 'Contrôle…' : ed.etat === 'approuve' && !modifie ? 'Approuvée' : 'Approuver'}</Button>
-    </div>
-  </header>
+      <Gestes {modifie} {attente} etat={ed.etat} approuvable={['a_relire', 'approuve'].includes(ed.etat)} onenregistrer={() => enregistrer()} onapprouver={approuver} />
+    {/snippet}
+  </EnTete>
 
   {#if ed.essai}
-    <p class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/60 px-4 py-2 text-sm" role="status">
+    <p class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/60 px-4 py-2 text-secondaire" role="status">
       <span>Récidive d'essai (simulation) : photos de la dernière année si aucun séjour précédent ; elle ne compte jamais (N°, déjà paru, carnet, archives).</span>
-      <button type="button" class="text-xs underline hover:text-destructive" onclick={async () => { await api.del(`/api/essais/recidive/${id}`); location.hash = '#/reglages' }}>Supprimer l'essai</button>
+      <BoutonMaintenu forme="bouton" nom="Supprimer l'essai" onconfirme={async () => { try { await api.del(`/api/essais/recidive/${id}`); location.hash = '#/reglages' } catch (err) { message = err.message } }} />
     </p>
   {/if}
-  {#if message}<p class="mb-4 rounded-xl border px-4 py-2 text-sm" role="status">{message}</p>{/if}
+  {#if message}<p class="mb-4 rounded-xl border px-4 py-2 text-secondaire" role="status">{message}</p>{/if}
   {#if ed.etat !== 'approuve' && !ed.essai}
     <div class="mb-4 flex flex-wrap items-center justify-end gap-2">
       <SupprimerEdition {id} nom={d.personne.nom} numero={ed.numero_main || ed.numero} retirable={d.sejour_retirable}
                         onfait={() => { location.hash = '#/a-traiter'; onchange?.() }} />
     </div>
   {/if}
-  {#if ed.erreur}<p class="mb-4 rounded-xl border border-destructive/60 px-4 py-2 text-sm text-destructive" role="alert">{ed.erreur}</p>{/if}
+  {#if ed.erreur}<p class="mb-4 rounded-xl border border-destructive/60 px-4 py-2 text-secondaire text-destructive" role="alert">{ed.erreur}</p>{/if}
   {#if ed.etat === 'vide'}
-    <p class="mb-4 rounded-xl border px-4 py-2 text-sm">Aucune photo de {d.personne.prenom || d.personne.nom} depuis le séjour précédent : ce séjour garde la <a class="underline" href={'#/livret/' + d.personne.id}>Gazette</a>.</p>
+    <p class="mb-4 rounded-xl border px-4 py-2 text-secondaire">Aucune photo de {d.personne.prenom || d.personne.nom} depuis le séjour précédent : ce séjour garde la <a class="underline" href={'#/livret/' + d.personne.id}>Gazette</a>.</p>
   {/if}
   {#if ed.manque_scandale && ed.etat === 'a_relire'}
-    <p class="mb-4 rounded-xl border border-primary/50 px-4 py-2 text-sm">{vues.length} photo{vues.length > 1 ? 's' : ''} sur {d.places} :
+    <p class="mb-4 rounded-xl border border-primary/50 px-4 py-2 text-secondaire">{vues.length} photo{vues.length > 1 ? 's' : ''} sur {d.places} :
       {ed.tag_absent ? 'le tag « scandale » n\'existe pas encore dans Immich.' : 'aucune photo de la personne avec le tag « scandale » dans Immich.'}
       Tague quelques vieilles photos, puis « Compléter ».</p>
   {/if}
 
   <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
     <div class="grid min-w-0 content-start gap-4">
-      <Relecture {restants} {total} bind:revoir {approuver} {attente} etat={ed.etat} {modifie} journal="La Récidive" />
+      <Relecture {restants} {total} bind:revoir />
       <div class="grid min-w-0 content-start gap-4" class:hidden={fini && !revoir}>
       <section class="min-w-0 rounded-2xl border bg-card p-4 {cadre(1)}" class:hidden={!aFaire('une')} aria-label="Une">
         {@render alerte(1)}
@@ -382,20 +380,19 @@
         <Element cle="une" page={1} titre="La une : N°, accroche, gros titre, macaron" valeur={{ n: numero, a: accroche, t: titreUne, m: macaron }}
                  onia={() => iaPour('une', descriptionUne, photoUne())} onchanger={changerTitre} changer="Un autre gros titre">
         <div class="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
-          <label class="grid gap-1 text-sm"><span class="etiquette">N° (corrigé)</span>
+          <label class="grid gap-1 text-secondaire"><span class="etiquette">N° (corrigé)</span>
             <input type="number" min="2" max="99" placeholder={String(ed.numero)} class="rounded-lg border bg-background px-2 py-1" bind:value={numero} oninput={toucher} /></label>
-          <label class="grid gap-1 text-sm"><span class="etiquette">Accroche sous le titre</span>
+          <label class="grid gap-1 text-secondaire"><span class="etiquette">Accroche sous le titre</span>
             <input class="rounded-lg border bg-background px-2 py-1" maxlength="80" bind:value={accroche} oninput={toucher} /></label>
         </div>
-        <p class="mt-1 text-xs text-muted-foreground">N° vide : celui du séjour ({ed.numero}). Accroche proposée d'après le genre de la fiche carnet : « {ed.accroche_defaut} ».</p>
-        <label class="mt-3 grid gap-1 text-sm"><span class="etiquette">Gros titre de la une (imprimé)</span>
+        <p class="mt-1 text-petit text-muted-foreground">N° vide : celui du séjour ({ed.numero}). Accroche proposée d'après le genre de la fiche carnet : « {ed.accroche_defaut} ».</p>
+        <label class="mt-3 grid gap-1 text-secondaire"><span class="etiquette">Gros titre de la une (imprimé)</span>
           <input class="rounded-lg border bg-background px-2 py-1" maxlength="90" placeholder={d.titre_defaut} bind:value={titreUne} oninput={toucher} /></label>
-        <fieldset class="mt-3 grid gap-1 text-sm">
+        <fieldset class="mt-3 grid gap-1 text-secondaire">
           <legend class="etiquette mb-1">Macaron « Exclusif ! » sur la photo</legend>
           <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Place du macaron">
             {#each Object.entries(d.macarons) as [cle, nom]}
-              <button type="button" role="radio" aria-checked={macaron === cle} onclick={() => { macaron = cle; toucher() }}
-                      class="rounded-full border px-3 py-1 text-xs aria-checked:border-primary aria-checked:bg-primary aria-checked:text-primary-foreground">{nom}</button>
+              <Button size="sm" role="radio" aria-checked={macaron === cle} variant={macaron === cle ? 'default' : 'outline'} onclick={() => { macaron = cle; toucher() }}>{nom}</Button>
             {/each}
           </div>
         </fieldset>
@@ -409,16 +406,25 @@
           <h2 class="etiquette">Les preuves · {vues.length} photo{vues.length > 1 ? 's' : ''} sur {d.places}</h2>
           <span class="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onclick={() => preparer(true)} disabled={ed.etat === 'en_preparation'}><RefreshCw class="size-3.5" aria-hidden="true" />Compléter</Button>
-            <Button size="sm" variant="ghost" onclick={() => preparer(false)} disabled={ed.etat === 'en_preparation'}>Tout refaire</Button>
+            <Button size="sm" variant="relancer" onclick={() => (toutRefaire = true)} disabled={ed.etat === 'en_preparation'}>Tout refaire</Button>
           </span>
         </div>
-        <p class="mb-3 text-xs text-muted-foreground">La première photo fait la une. « Retirer » écarte une photo (elle ne reviendra pas) ; « Compléter » cherche de quoi remplir les places libres.</p>
+        {#if toutRefaire}
+          <div class="mb-3 rounded-xl border border-relancer/60 p-3 text-secondaire" role="alertdialog" aria-label="Refaire le choix des photos">
+            <p>Refaire le choix des photos depuis Immich ? Les légendes écrites sont perdues ; le mot, l'accroche et le N° corrigé sont gardés.</p>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <Button variant="relancer" onclick={() => preparer(false)}>Refaire le choix des photos</Button>
+              <Button variant="outline" onclick={() => (toutRefaire = false)}>Annuler</Button>
+            </div>
+          </div>
+        {/if}
+        <p class="mb-3 text-petit text-muted-foreground">La première photo fait la une. « Retirer » écarte une photo (elle ne reviendra pas) ; « Compléter » cherche de quoi remplir les places libres.</p>
         <ul class="grid gap-3 sm:grid-cols-2">
           {#each photos as p, i (p.id)}
             {#if p.retiree}
               {#if revoir}
-                <li class="flex min-w-0 items-center justify-between gap-2 rounded-xl border p-2 text-sm opacity-60">Photo du {dateCourte(p.date)} retirée
-                  <button type="button" class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onclick={() => basculer(p)}><Eye class="size-3.5" aria-hidden="true" />Remettre</button></li>
+                <li class="flex min-w-0 items-center justify-between gap-2 rounded-xl border p-2 text-secondaire opacity-60">Photo du {dateCourte(p.date)} retirée
+                  <Button size="sm" variant="outline" onclick={() => basculer(p)}><Eye class="size-3.5" aria-hidden="true" />Remettre</Button></li>
               {/if}
             {:else}
             <li class="min-w-0">
@@ -427,30 +433,29 @@
                      onchanger={() => changerPhoto(p)} changer="Une autre photo d'Immich" onrefuser={() => basculer(p)}>
             <div class="flex min-w-0 flex-col gap-2">
               <div class="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted">
-                <img src={`/api/recidives/${id}/photos/${p.id}`} alt="Photo du {dateLongue(p.date)}" loading="lazy"
+                <img src={`/api/recidives/${id}/photos/${p.id}`} alt="Photo du {dateCourte(p.date)}" loading="lazy"
                      class="size-full {p.cadrage === 'entiere' ? 'object-contain bg-black' : 'object-cover'} {p.ancien ? 'grayscale sepia-[.35]' : ''}"
                      style="object-position:50% {({ haut: '20%', centre: '50%', bas: '85%' })[p.cadrage ?? 'haut'] ?? '50%'}" />
-                <span class="absolute bottom-1 left-1 rounded bg-black/75 px-1.5 text-[0.7rem] text-white">
+                <span class="absolute bottom-1 left-1 rounded bg-black/75 px-1.5 text-petit text-white">
                   {p.ancien ? 'Ancien scandale' : i === 0 ? 'En une' : 'Récente'} · {dateCourte(p.date)}</span>
               </div>
               {#if !p.retiree}
-                <div class="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Cadrage de la photo du {dateLongue(p.date)}">
+                <div class="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Cadrage de la photo du {dateCourte(p.date)}">
                   {#each Object.entries(d.cadrages) as [cle, nom]}
-                    <button type="button" role="radio" aria-checked={(p.cadrage ?? 'haut') === cle} onclick={() => { p.cadrage = cle; toucher() }}
-                            class="rounded-full border px-2 py-0.5 text-[0.7rem] aria-checked:border-primary aria-checked:bg-primary aria-checked:text-primary-foreground">{nom}</button>
+                    <Button size="sm" role="radio" aria-checked={(p.cadrage ?? 'haut') === cle} variant={(p.cadrage ?? 'haut') === cle ? 'default' : 'outline'} onclick={() => { p.cadrage = cle; toucher() }}>{nom}</Button>
                   {/each}
                 </div>
               {/if}
-              <span class="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">Légende imprimée</span>
-              <textarea rows="2" class="min-w-0 rounded-lg border bg-background px-2 py-1 font-mono text-sm" maxlength="220" bind:value={p.legende}
-                        oninput={toucher} aria-label="Légende de la photo du {dateLongue(p.date)}" disabled={p.retiree}></textarea>
+              <span class="text-petit font-medium tracking-wide text-muted-foreground uppercase">Légende imprimée</span>
+              <textarea rows="2" class="min-w-0 rounded-lg border bg-background px-2 py-1 font-mono text-secondaire" maxlength="220" bind:value={p.legende}
+                        oninput={toucher} aria-label="Légende de la photo du {dateCourte(p.date)}" disabled={p.retiree}></textarea>
               {#if !p.retiree}{@render ia(p.id, p.description ?? '', p.propositions ?? [], (v) => { p.description = v; toucher() }, (t) => { p.legende = t; toucher() }, p)}{/if}
             </div>
             </Element>
             </li>
             {/if}
           {:else}
-            <li class="text-sm text-muted-foreground">{ed.etat === 'en_preparation' ? 'Recherche des photos dans Immich…' : 'Aucune photo.'}</li>
+            <li class="text-secondaire text-muted-foreground">{ed.etat === 'en_preparation' ? 'Recherche des photos dans Immich…' : 'Aucune photo.'}</li>
           {/each}
         </ul>
       </section>
@@ -458,26 +463,26 @@
       <section class="min-w-0 rounded-2xl border bg-card p-4 {cadre(3)}" class:hidden={!aFaire('rumeur')} aria-label="Rumeurs">
         {@render alerte(3)}
         <h2 class="etiquette mb-2">Page 3 · les rumeurs de la rédaction ({rumeurs.length}/{d.rumeurs_maxi})</h2>
-        <p class="mb-2 text-xs text-muted-foreground">Des scandales loufoques, tout inventés, pour remplir la page 3. Imprimées avec la mention « tout est inventé ».</p>
-        <span class="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">Rumeurs imprimées</span>
+        <p class="mb-2 text-petit text-muted-foreground">Des scandales loufoques, tout inventés, pour remplir la page 3. Imprimées avec la mention « tout est inventé ».</p>
+        <span class="text-petit font-medium tracking-wide text-muted-foreground uppercase">Rumeurs imprimées</span>
         <ul class="mt-1 grid gap-1.5">
           {#each rumeurs as r, i}
             <li class="min-w-0">
               <Element cle="rumeur:{i}" page={3} titre="Rumeur {i + 1}" valeur={r} onia={proposerRumeurs} onchanger={() => changerRumeur(i)} changer="Une autre rumeur proposée"
                        onrefuser={() => { rumeurs = rumeurs.filter((_, j) => j !== i); toucher() }}>
-              <textarea rows="2" class="min-w-0 rounded-lg border bg-background px-2 py-1 text-sm" maxlength="160" value={r}
+              <textarea rows="2" class="min-w-0 rounded-lg border bg-background px-2 py-1 text-secondaire" maxlength="160" value={r}
                         oninput={(e) => { rumeurs[i] = e.currentTarget.value; toucher() }} aria-label="Rumeur {i + 1}"></textarea>
               </Element>
             </li>
-          {:else}<li class="text-sm text-muted-foreground">Aucune : la page 3 garde son espace libre.</li>{/each}
+          {:else}<li class="text-secondaire text-muted-foreground">Aucune : la page 3 garde son espace libre.</li>{/each}
         </ul>
         {#if rumeurs.length < d.rumeurs_maxi}
-          <button type="button" class="mt-1 text-xs text-muted-foreground hover:text-foreground" onclick={() => { rumeurs = [...rumeurs, '']; toucher() }}>+ Écrire une rumeur</button>
+          <Button class="mt-2" size="sm" variant="outline" onclick={() => { rumeurs = [...rumeurs, '']; toucher() }}>+ Écrire une rumeur</Button>
         {/if}
         <div class="mt-3 grid min-w-0 gap-1.5 rounded-lg border border-dashed p-2">
-          <span class="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">Pour l'IA (non imprimé)</span>
+          <span class="text-petit font-medium tracking-wide text-muted-foreground uppercase">Pour l'IA (non imprimé)</span>
           <div class="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            <input class="w-full min-w-0 rounded-lg border bg-background px-2 py-1 text-sm" maxlength="400" bind:value={indices} oninput={toucher}
+            <input class="w-full min-w-0 rounded-lg border bg-background px-2 py-1 text-secondaire" maxlength="400" bind:value={indices} oninput={toucher}
                    placeholder="Ce qu'on sait d'elle ou de lui (facultatif) : passions, manies, petites histoires…" aria-label="Indices pour les rumeurs" />
             <Button size="sm" variant="outline" class="shrink-0" onclick={() => piocher('rumeur')} disabled={demande === 'banque:rumeur:une'}
                     title="8 rumeurs tirées de la banque d'inspiration (sans l'IA)">
@@ -487,15 +492,14 @@
           </div>
           <!-- 0.23 : la fiche complète (carnet 2.33) nourrit toutes les demandes à l'IA ; la ligne reste propre au séjour -->
           <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <p class="min-w-0 text-[0.7rem] text-muted-foreground">{d.fiche_complete ? "Indices propres à ce séjour ; l'IA reçoit aussi 3 à 5 détails de la fiche complète." : 'Gardé dans carnet (fiche › Pour les journaux), repris au prochain séjour.'}</p>
+            <p class="min-w-0 text-petit text-muted-foreground">{d.fiche_complete ? "Indices propres à ce séjour ; l'IA reçoit aussi 3 à 5 détails de la fiche complète." : 'Gardé dans carnet (fiche › Pour les journaux), repris au prochain séjour.'}</p>
             <Button size="sm" variant="outline" class="shrink-0" href={`#/fiche/${d.personne.id}?retour=recidive/${id}`}>
               <NotebookPen class="size-3.5" aria-hidden="true" />Fiche complète</Button>
           </div>
           {#if propsRumeurs.length}
             <ul class="grid gap-1" aria-label="Rumeurs proposées par l'IA">
               {#each propsRumeurs as t}
-                <li><button type="button" class="w-full rounded-md px-2 py-1 text-left text-sm break-words whitespace-normal hover:bg-secondary disabled:opacity-40"
-                            disabled={rumeurs.includes(t)} onclick={() => prendreRumeur(t)}>+ {t}</button></li>
+                <li><Proposition disabled={rumeurs.includes(t)} onclick={() => prendreRumeur(t)}>+ {t}</Proposition></li>
               {/each}
               <li><AutresIa modele={modeles.rumeurs} {second} attente={demande === 'rumeurs'} onautres={() => proposerRumeurs(true)} /></li>
             </ul>
@@ -504,9 +508,9 @@
       </section>
 
       {#if d.deja_paru?.length}
-        <details class="min-w-0 rounded-2xl border bg-card p-4 text-sm">
+        <details class="min-w-0 rounded-2xl border bg-card p-4 text-secondaire">
           <summary class="etiquette cursor-pointer">Déjà paru dans les numéros précédents ({d.deja_paru.length})</summary>
-          <p class="mt-1 text-xs text-muted-foreground">L'IA ne les repropose pas, mais peut y faire un clin d'œil.</p>
+          <p class="mt-1 text-petit text-muted-foreground">L'IA ne les repropose pas, mais peut y faire un clin d'œil.</p>
           <ul class="mt-2 grid gap-1">{#each d.deja_paru as t}<li>« {t} »</li>{/each}</ul>
         </details>
       {/if}
@@ -515,25 +519,25 @@
         {@render alerte(4)}
         <h2 class="etiquette mb-3">Page 4 · dans l'ordre de l'impression</h2>
         <h3 class="etiquette mb-2">Courrier des lecteurs ({courrier.length}/{d.lettres_maxi})</h3>
-        <span class="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">Lettres imprimées{courrier.length && !revoir && courrier.every((_, i) => registre[`lettre:${i}`]) ? ` : ${courrier.length} validée${courrier.length > 1 ? 's' : ''}` : ''}</span>
+        <span class="text-petit font-medium tracking-wide text-muted-foreground uppercase">Lettres imprimées{courrier.length && !revoir && courrier.every((_, i) => registre[`lettre:${i}`]) ? ` : ${courrier.length} validée${courrier.length > 1 ? 's' : ''}` : ''}</span>
         <ul class="mt-1 grid gap-2">
           {#each courrier as x, i}
             <li class="min-w-0">
               <Element cle="lettre:{i}" page={4} titre="Lettre {i + 1}" valeur={{ l: x.lettre, s: x.signe, r: x.reponse }} onia={() => proposerPage4('courrier')}
                        onchanger={() => changerLettre(i)} changer="Une autre lettre proposée" onrefuser={() => { courrier = courrier.filter((_, j) => j !== i); toucher() }}>
-              <textarea rows="2" class="min-w-0 rounded-lg border bg-background px-2 py-1 text-sm italic" maxlength="260" bind:value={x.lettre} oninput={toucher} aria-label="Lettre {i + 1}"></textarea>
-              <input class="min-w-0 rounded-lg border bg-background px-2 py-1 text-xs" maxlength="60" bind:value={x.signe} oninput={toucher} placeholder="Signature (ex. Un voisin inquiet)" aria-label="Signature {i + 1}" />
-              <input class="min-w-0 rounded-lg border bg-background px-2 py-1 text-sm" maxlength="140" bind:value={x.reponse} oninput={toucher} placeholder="Réponse de la rédaction" aria-label="Réponse {i + 1}" />
+              <textarea rows="2" class="min-w-0 rounded-lg border bg-background px-2 py-1 text-secondaire italic" maxlength="260" bind:value={x.lettre} oninput={toucher} aria-label="Lettre {i + 1}"></textarea>
+              <input class="min-w-0 rounded-lg border bg-background px-2 py-1 text-petit" maxlength="60" bind:value={x.signe} oninput={toucher} placeholder="Signature (ex. Un voisin inquiet)" aria-label="Signature {i + 1}" />
+              <input class="min-w-0 rounded-lg border bg-background px-2 py-1 text-secondaire" maxlength="140" bind:value={x.reponse} oninput={toucher} placeholder="Réponse de la rédaction" aria-label="Réponse {i + 1}" />
               </Element>
             </li>
-          {:else}<li class="text-sm text-muted-foreground">Aucune lettre : la rubrique n'est pas imprimée.</li>{/each}
+          {:else}<li class="text-secondaire text-muted-foreground">Aucune lettre : la rubrique n'est pas imprimée.</li>{/each}
         </ul>
         {#if courrier.length < d.lettres_maxi}
-          <button type="button" class="mt-1 text-xs text-muted-foreground hover:text-foreground" onclick={() => { courrier = [...courrier, { lettre: '', signe: '', reponse: '' }]; toucher() }}>+ Écrire une lettre</button>
+          <Button class="mt-2" size="sm" variant="outline" onclick={() => { courrier = [...courrier, { lettre: '', signe: '', reponse: '' }]; toucher() }}>+ Écrire une lettre</Button>
         {/if}
         <div class="mt-2 grid min-w-0 gap-1.5 rounded-lg border border-dashed p-2" class:hidden={!courrierAFaire}>
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">Pour l'IA (non imprimé) · d'après les indices des rumeurs</span>
+            <span class="text-petit font-medium tracking-wide text-muted-foreground uppercase">Pour l'IA (non imprimé) · d'après les indices des rumeurs</span>
             <div class="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" class="shrink-0" onclick={() => piocher('courrier')} disabled={demande === 'banque:courrier:une'}
                     title="4 lettres tirées de la banque d'inspiration (sans l'IA)">
@@ -543,9 +547,8 @@
             </div>
           </div>
           {#each propsCourrier as x}
-            <button type="button" class="w-full rounded-md px-2 py-1 text-left text-sm break-words whitespace-normal hover:bg-secondary disabled:opacity-40"
-                    disabled={courrier.some((y) => y.lettre === x.lettre)} onclick={() => prendreLettre(x)}>
-              + « {x.lettre} » <span class="text-muted-foreground">— {x.signe}</span> <span class="text-primary">La rédaction : {x.reponse}</span></button>
+            <Proposition disabled={courrier.some((y) => y.lettre === x.lettre)} onclick={() => prendreLettre(x)}>
+              + « {x.lettre} » <span class="text-muted-foreground">— {x.signe}</span> <span class="text-app-texte">La rédaction : {x.reponse}</span></Proposition>
           {/each}
           {#if propsCourrier.length}<AutresIa modele={modeles.courrier} {second} attente={demande === 'courrier'} onautres={() => proposerPage4('courrier', true)} />{/if}
         </div>
@@ -553,15 +556,15 @@
         <h3 class="etiquette mt-5 mb-2">Horoscope du séjour{d.signe ? ` · ${d.signe}` : ''}</h3>
         <Element cle="horoscope" page={4} titre="Horoscope imprimé (vide : pas imprimé)" valeur={horoscope} onia={d.signe ? () => proposerPage4('horoscope') : null}
                  onchanger={d.signe ? changerHoroscope : null} changer="Un autre horoscope proposé" onrefuser={horoscope.trim() ? () => { horoscope = ''; toucher() } : null}>
-        <textarea rows="3" class="w-full rounded-lg border bg-background px-2 py-1 text-sm" maxlength="280" bind:value={horoscope} oninput={toucher} aria-label="Horoscope"></textarea>
-        <p class="text-xs text-muted-foreground">Seul le signe est imprimé, jamais la date de naissance.</p>
+        <textarea rows="3" class="w-full rounded-lg border bg-background px-2 py-1 text-secondaire" maxlength="280" bind:value={horoscope} oninput={toucher} aria-label="Horoscope"></textarea>
+        <p class="text-petit text-muted-foreground">Seul le signe est imprimé, jamais la date de naissance.</p>
         <div class="mt-2 grid min-w-0 gap-1.5 rounded-lg border border-dashed p-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[0.7rem] font-medium tracking-wide text-muted-foreground uppercase">Pour l'IA (non imprimé)</span>
+            <span class="text-petit font-medium tracking-wide text-muted-foreground uppercase">Pour l'IA (non imprimé)</span>
           </div>
-          <label class="grid gap-1 text-sm">
-            <span class="text-xs text-muted-foreground">Événement du séjour (facultatif) : l'horoscope brode dessus ; gardé pour les séjours suivants</span>
-            <input class="w-full min-w-0 rounded-lg border bg-background px-2 py-1 text-sm" maxlength="200" bind:value={evenement} oninput={toucher}
+          <label class="grid gap-1 text-secondaire">
+            <span class="text-petit text-muted-foreground">Événement du séjour (facultatif) : l'horoscope brode dessus ; gardé pour les séjours suivants</span>
+            <input class="w-full min-w-0 rounded-lg border bg-background px-2 py-1 text-secondaire" maxlength="200" bind:value={evenement} oninput={toucher}
                    placeholder="Ex. : soirée Eurovision, dort à la maison pour ne pas rentrer trop tard" aria-label="Événement du séjour" />
           </label>
           <div class="flex flex-wrap items-center justify-end gap-2">
@@ -572,7 +575,7 @@
               <Sparkles class="size-3.5" aria-hidden="true" />{demande === 'horoscope' ? '…' : '3 horoscopes'}</Button>
           </div>
           {#each propsHoroscope as t}
-            <button type="button" class="w-full rounded-md px-2 py-1 text-left text-sm break-words whitespace-normal hover:bg-secondary" onclick={() => { horoscope = t; toucher() }}>« {t} »</button>
+            <Proposition onclick={() => { horoscope = t; toucher() }}>« {t} »</Proposition>
           {/each}
           {#if propsHoroscope.length}<AutresIa modele={modeles.horoscope} {second} attente={demande === 'horoscope'} onautres={() => proposerPage4('horoscope', true)} />{/if}
         </div>
@@ -581,19 +584,19 @@
         <h3 class="etiquette mt-5 mb-2">Droit de réponse (le mot des hôtes)</h3>
         <Element cle="mot" page={4} titre="Le mot des hôtes" valeur={mot} onia={proposerMot} onchanger={() => { mot = ed.mot_defaut; toucher() }} changer="Mot par défaut">
         <textarea class="w-full rounded-lg border bg-background px-3 py-2 font-serif" rows="7" bind:value={mot} oninput={toucher} aria-label="Mot des hôtes"></textarea>
-        <p class="mt-1 text-xs text-muted-foreground">Une ligne vide sépare les paragraphes. Signature : « {d.signature} » (Réglages › Le journal). Aucune date de naissance dans ce journal.</p>
-        {#if motDejaParu}<p class="mt-1 text-sm text-destructive" role="alert">Ce mot a déjà paru pour {d.personne.prenom || d.personne.nom} : change-le, l'approbation le refusera.</p>{/if}
+        <p class="mt-1 text-petit text-muted-foreground">Une ligne vide sépare les paragraphes. Signature : « {d.signature} » (Réglages › Les publications). Aucune date de naissance dans cette publication.</p>
+        {#if motDejaParu}<p class="mt-1 text-secondaire text-destructive" role="alert">Ce mot a déjà paru pour {d.personne.prenom || d.personne.nom} : change-le, l'approbation le refusera.</p>{/if}
         <div class="mt-2 flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="outline" onclick={() => piocher('mot')} disabled={demande === 'banque:mot:une'} title="3 mots tirés de la banque d'inspiration, jamais parus pour cette personne">
             <Library class="size-3.5" aria-hidden="true" />{demande === 'banque:mot:une' ? '…' : 'Banque'}</Button>
           <Button size="sm" variant="outline" onclick={() => proposerMot()} disabled={demande === 'mot'}>
             <Sparkles class="size-3.5" aria-hidden="true" />{demande === 'mot' ? '…' : '3 versions'}</Button>
         </div>
-        {#if demande === 'mot'}<p class="text-xs text-muted-foreground">L'IA écrit…</p>{/if}
+        {#if demande === 'mot'}<p class="text-petit text-muted-foreground">L'IA écrit…</p>{/if}
         {#if propsMot.length}
           <ul class="grid gap-1 rounded-lg border border-dashed p-1.5" aria-label="Droits de réponse proposés">
             {#each propsMot as t}
-              <li><button type="button" class="w-full rounded-md px-2 py-1 text-left font-serif text-sm break-words whitespace-pre-line hover:bg-secondary" onclick={() => { mot = t; propsMot = []; toucher() }}>{t}</button></li>
+              <li><Proposition class="font-serif whitespace-pre-line" onclick={() => { mot = t; propsMot = []; toucher() }}>{t}</Proposition></li>
             {/each}
             <li><AutresIa modele={modeles.mot} {second} attente={demande === 'mot'} onautres={() => proposerMot(true)} /></li>
           </ul>
@@ -602,9 +605,9 @@
 
         <div class="mt-5"></div>
         <Element cle="code" page={4} titre="Code-barres (en bas de la page 4)" valeur={codeBarres} onchanger={() => { codeBarres = ''; toucher() }} changer="Message par défaut">
-        <label class="grid gap-1 text-sm"><span class="etiquette">Message caché dans le code-barres</span>
+        <label class="grid gap-1 text-secondaire"><span class="etiquette">Message caché dans le code-barres</span>
           <input class="rounded-lg border bg-background px-2 py-1" maxlength={d.code_barres_maxi} placeholder={d.code_barres_defaut} bind:value={codeBarres} oninput={toucher} /></label>
-        <p class="text-xs text-muted-foreground">Un vrai code-barres, lisible par une appli de scan sur téléphone. Sans accents à la lecture ; {d.code_barres_maxi} caractères au plus. Vide : « {d.code_barres_defaut} ».</p>
+        <p class="text-petit text-muted-foreground">Un vrai code-barres, lisible par une appli de scan sur téléphone. Sans accents à la lecture ; {d.code_barres_maxi} caractères au plus. Vide : « {d.code_barres_defaut} ».</p>
         </Element>
       </section>
       </div>
@@ -613,9 +616,9 @@
     <aside class="lg:sticky lg:top-6 lg:self-start" aria-label="Aperçu">
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 class="etiquette">Aperçu{modifie ? ' (enregistre pour mettre à jour)' : ''}</h2>
-        <span class="flex gap-3 text-xs">
-          <a class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground" href={`/api/recidives/${id}/pdf?mode=impose`}><Download class="size-3.5" aria-hidden="true" />PDF à imprimer</a>
-          <a class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground" href={`/api/recidives/${id}/pdf?mode=lecture`}><Download class="size-3.5" aria-hidden="true" />PDF lecture</a>
+        <span class="flex gap-3 text-petit">
+          <Button size="sm" variant="outline" href={`/api/recidives/${id}/pdf?mode=impose`}><Download class="size-3.5" aria-hidden="true" />PDF à imprimer</Button>
+          <Button size="sm" variant="outline" href={`/api/recidives/${id}/pdf?mode=lecture`}><Download class="size-3.5" aria-hidden="true" />PDF lecture</Button>
         </span>
       </div>
       <div class="max-h-[78vh] overflow-y-auto rounded-xl border" bind:clientWidth={largeur}>
@@ -624,11 +627,11 @@
                   style="position:absolute;top:0;left:0;width:600px;height:3480px;border:0;transform:scale({echelle});transform-origin:0 0"></iframe>
         </div>
       </div>
-      <p class="mt-2 text-xs text-muted-foreground">Impression : A4 paysage, recto-verso bord court, puis plier en deux.</p>
+      <p class="mt-2 text-petit text-muted-foreground">Impression : A4 paysage, recto-verso bord court, puis plier en deux.</p>
     </aside>
   </div>
 {:else if message}
-  <p class="text-sm text-destructive" role="alert">{message}</p>
+  <p class="text-secondaire text-destructive" role="alert">{message}</p>
 {:else}
-  <p class="text-sm text-muted-foreground">Lecture…</p>
+  <Attente forme="liste" nombre={3} libelle="Lecture de la Récidive" />
 {/if}

@@ -11,7 +11,7 @@ import html
 from datetime import date
 from pathlib import Path
 
-from . import code_barres, journal
+from . import code_barres, publication
 from .regles import MOIS, MOIS_COURT, PORTEES, jour_long, jour_mois
 
 POLICES = Path(__file__).parent / "polices"
@@ -298,13 +298,13 @@ def message_code_barres(prenom: str) -> str:
 
 
 def mot_par_defaut(personne: dict, naissance: date, j: dict | None = None) -> str:
-    return journal.mot(j or {"mot_modele": journal.MOT, "chez": "à la maison"}, _prenom(personne), naissance)
+    return publication.mot(j or {"mot_modele": publication.MOT, "chez": "à la maison"}, _prenom(personne), naissance)
 
 
 def document(personne: dict, livret: dict, j: dict, mode: str = "impose", aujourd_hui: date | None = None,
              image=None) -> str:
     """mode : « impose » (A4 paysage, 2 feuilles), « lecture » (4 pages A5), « ecran » (aperçu, lecture sur fond sombre).
-    `j` : les éléments communs du journal (Réglages › Le journal, voir journal.py)."""
+    `j` : les éléments communs du journal (Réglages › Les publications, voir publication.py)."""
     naissance = date.fromisoformat(personne["naissance"])
     aujourd_hui = aujourd_hui or date.today()
     c = livret.get("contenu") or {}

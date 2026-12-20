@@ -7,6 +7,7 @@ import pytest
 
 from app import main
 from tests.test_recidive import IMMICH_CAMILLE, ha, j, monter  # noqa: F401  (fixture)
+from tests.journal_aide import nombre
 
 COMMUN = "jeton-commun-de-test"
 H = {"Authorization": f"Bearer {COMMUN}"}
@@ -56,14 +57,14 @@ def test_repris_sans_fiche_ni_journal_ni_decalage(monter):
     annonce(c, "A", 1, j(10), j(12))
     base = main.ETAT["base"]
     assert recidive_de(pid, j(10))["numero"] == 2
-    avant = (len(base.personnes()), len(base.recidives()), len(base.journal(1000)), base.sejours(depuis="0000"),
+    avant = (len(base.personnes()), len(base.recidives()), nombre(c), base.sejours(depuis="0000"),
              base.personne(pid)["sejours_avant"], base.personne(pid)["dernier_avant"])
     # un ancien séjour de Camille, et un séjour d'une inconnue sans fiche : rien ne se crée, rien ne bouge
     r = annonce(c, "R1", 1, j(-400), j(-398), etat="termine", repris=True)
     assert r.status_code == 200 and r.json()["version_recue"] == 1
     assert annonce(c, "R2", 1, j(-300), j(-298), INCONNU, etat="termine", repris=True).json()["version_recue"] == 1
     assert annonce(c, "R3", 1, j(30), j(32), INCONNU, repris=True).status_code == 200      # même à venir : rien
-    apres = (len(base.personnes()), len(base.recidives()), len(base.journal(1000)), base.sejours(depuis="0000"),
+    apres = (len(base.personnes()), len(base.recidives()), nombre(c), base.sejours(depuis="0000"),
              base.personne(pid)["sejours_avant"], base.personne(pid)["dernier_avant"])
     assert apres == avant
     assert recidive_de(pid, j(-400)) is None and recidive_de(pid, j(10))["numero"] == 2   # aucun décalage de numéro
@@ -147,11 +148,11 @@ def test_rejouee_sans_effet(monter):
     base = main.ETAT["base"]
     annonce(c, "R", 1, j(-400), j(-398), etat="termine", repris=True)
     annonce(c, "T", 2, j(-20), j(-18), etat="termine", test=True)
-    avant = (len(base.recidives()), len(base.journal(1000)), base.sejours(depuis="0000"), recidive_de(pid, j(10))["numero"])
+    avant = (len(base.recidives()), nombre(c), base.sejours(depuis="0000"), recidive_de(pid, j(10))["numero"])
     for rid, v, kw in (("R", 1, {"repris": True}), ("T", 2, {"test": True}), ("T", 1, {}), ("A", 1, {})):
         r = annonce(c, rid, v, j(10), j(12), **kw)
         assert r.status_code == 200 and r.json()["version_recue"] == base.registre_sejour(rid)["version"]
-    assert (len(base.recidives()), len(base.journal(1000)), base.sejours(depuis="0000"),
+    assert (len(base.recidives()), nombre(c), base.sejours(depuis="0000"),
             recidive_de(pid, j(10))["numero"]) == avant
     assert base.registre_sejour("R")["arrivee"] == j(-400)          # la version rejouée n'a rien réécrit
 

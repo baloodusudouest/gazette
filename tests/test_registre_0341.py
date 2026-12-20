@@ -7,6 +7,7 @@ import pytest
 from app import main
 from tests.test_recidive import ha, j, monter  # noqa: F401  (fixture)
 from tests.test_registre_034 import CAMILLE, H, annonce, fiche, recidive_de  # noqa: F401
+from tests.journal_aide import nombre, phrases
 
 DOMINIQUE = [{"nom": "Dominique Essai", "personne_id": "p-dominique"}]
 
@@ -52,7 +53,7 @@ def test_supprimer_une_edition_non_approuvee_et_refuser_une_approuvee(monter):
     assert base.recidive(w) is None and recidive_de(pid, j(-5)) is None
     assert any(s["du"] == j(-5) for s in base.sejours(depuis="0000"))                        # le séjour reste
     assert list((main.ETAT["cfg"].data / "sauvegardes").glob("*avant-suppression-edition.db"))
-    assert any("supprimée à la main" in x["detail"] for x in base.journal(50))
+    assert any("supprimée à la main" in x for x in phrases(c))
     # le séjour à venir garde son numéro d'après les séjours connus (le séjour W compte encore)
     assert recidive_de(pid, j(10))["numero"] == 4
 
@@ -102,7 +103,7 @@ def test_fiche_avec_gazette_approuvee_gardee_en_retirant_le_sejour(monter):
     r = supprimer(c, ed["id"], retirer_sejour=True)
     assert r.status_code == 200
     assert base.personne(pid) is not None and base.livret(pid)["etat"] == "approuve"        # jamais supprimée
-    assert base.sejours(depuis="0000") == [] and any("Gazette approuvée gardée" in x["detail"] for x in base.journal(50))
+    assert base.sejours(depuis="0000") == [] and any("Gazette approuvée" in x and "gardée" in x for x in phrases(c))
 
 
 # ---------------------------------------------------------------- annonces de Registre
@@ -123,7 +124,7 @@ def test_annonce_annule_ou_test_supprime_les_editions_non_approuvees(monter):
     # test sur le séjour à venir : son édition pas approuvée part
     annonce(c, "F", 2, j(10), j(12), test=True)
     assert recidive_de(pid, j(10)) is None and base.personne(pid) is not None
-    assert any("passé à « test »" in x["detail"] for x in base.journal(50))
+    assert any("passé à « test »" in x for x in phrases(c))
     assert list((main.ETAT["cfg"].data / "sauvegardes").glob("*avant-registre-*.db"))
 
 
@@ -144,10 +145,10 @@ def test_repris_annule_ou_test_supprime_aussi_et_la_rejouee_ne_fait_rien(monter)
     assert recidive_de(pid, j(10)) is None
     # rejouée : sans effet (l'édition refaite à la main n'est pas supprimée)
     refaite = base.creer_recidive(pid, j(-5), 2)
-    lignes = len(base.journal(1000))
+    lignes = nombre(c)
     for rid, ver in (("RW", 2), ("RW", 1), ("RF", 1)):
         assert annonce(c, rid, ver, j(-5), j(-4), etat="annule", repris=True).status_code == 200
-    assert base.recidive(refaite) is not None and len(base.journal(1000)) == lignes
+    assert base.recidive(refaite) is not None and nombre(c) == lignes
 
 
 def test_edition_reliee_par_l_identifiant_registre(monter):

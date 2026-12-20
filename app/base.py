@@ -698,6 +698,12 @@ class Base:
         with self._verrou:
             return [dict(l) for l in self._c.execute("SELECT * FROM banque ORDER BY sorte, id").fetchall()]
 
+    def banque_dernier_ajout(self) -> str:
+        """Date (ISO) du dernier texte ajouté à la banque, « » si elle est vide."""
+        with self._verrou:
+            l = self._c.execute("SELECT MAX(ajoute_le) AS d FROM banque").fetchone()
+        return (l["d"] or "") if l else ""
+
     def banque_vider(self, sorte: str | None = None) -> int:
         with self._verrou, self._c:
             cur = (self._c.execute("DELETE FROM banque WHERE sorte = ?", (sorte,)) if sorte
@@ -755,16 +761,15 @@ class Base:
                                  "FROM sources GROUP BY s").fetchall()
         return {l["s"]: {"pages": l["n"], "derniere": l["d"]} for l in ls}
 
-    # ------------------------------------------------------------ journal et réglages
-    def noter(self, geste: str, personne_id: int | None = None, detail: str = "") -> None:
-        with self._verrou, self._c:
-            self._c.execute("INSERT INTO journal (le, geste, personne_id, detail) VALUES (?,?,?,?)",
-                            (maintenant(), geste, personne_id, detail))
-
-    def journal(self, n: int = 50) -> list[dict]:
+    # ------------------------------------------------------------ ancien journal et réglages
+    # 0.37.0 : l'ancienne table `journal` n'est plus écrite (le Journal commun, journal.db, la remplace). Elle reste dans
+    # la base : `anciennes_lignes` la relit pour la reprise sans perte, et `fiches_remises_a_zero` la consulte encore.
+    def anciennes_lignes(self) -> list[dict]:
+        """Toutes les lignes de l'ancienne table `journal`, de la plus ancienne à la plus récente, avec le nom de la
+        personne (None si la fiche n'existe plus)."""
         with self._verrou:
             return [dict(l) for l in self._c.execute(
-                "SELECT j.*, p.nom FROM journal j LEFT JOIN personnes p ON p.id = j.personne_id ORDER BY j.id DESC LIMIT ?", (n,))]
+                "SELECT j.*, p.nom FROM journal j LEFT JOIN personnes p ON p.id = j.personne_id ORDER BY j.id")]
 
     def reglage(self, cle: str, defaut: str = "") -> str:
         with self._verrou:

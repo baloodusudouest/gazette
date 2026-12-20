@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import eurovision as EV
-from app import journal, main, rendu, rendu_eurovision
+from app import main, rendu, rendu_eurovision, publication
 from app.config import Config
 from tests import douze_simule as D
 
@@ -315,3 +315,97 @@ def test_en_tete_en_tableau_0321():
     assert '<span class="l">En tête</span><span class="g rose">Chez nous</span><span class="d">En Europe</span>' in t
     assert '<span class="l">Jury</span>' in t and '<span class="l">Public</span>' in t
     assert t.count('<b class="g">') == 2 and t.count('<b class="d">') == 2
+
+
+# ---------------------------------------------------------------- 0.37.0 : pastille, affiche entière, titre du bandeau
+
+def _png(largeur: int, hauteur: int) -> bytes:
+    import struct
+    import zlib
+    brut = b"".join(b"\x00" + b"\x80\x80\x80" * largeur for _ in range(hauteur))
+    def bloc(nom, donnees):
+        return struct.pack(">I", len(donnees)) + nom + donnees + struct.pack(">I", zlib.crc32(nom + donnees))
+    return (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", largeur, hauteur, 8, 2, 0, 0, 0))
+            + bloc(b"IDAT", zlib.compress(brut)) + bloc(b"IEND", b""))
+
+
+def test_pastille_remplie_affiche_entiere_et_titre_d_une_seule_taille():
+    """Soirée inventée : le logo REMPLIT la pastille (couvrir, centré), l'affiche du bas est contenue (entière) dans une bande
+    à sa proportion, le titre du bandeau a UNE taille calculée et son dernier mot la garde."""
+    import re
+    doc = _rendre_titre("Good Evening Europe!", _png(300, 100))
+    css = doc[doc.index("<style>"):doc.index("</style>")]
+    assert re.search(r"\.pastille img\{[^}]*width:100%;height:100%;object-fit:cover", css)
+    assert not re.search(r"\.pastille img\{[^}]*(78%|object-fit:contain)", css)
+    assert re.search(r"\.ban img\{[^}]*object-fit:contain", css) and not re.search(r"\.ban img\{[^}]*object-fit:cover", css)
+    # bande à la proportion de l'affiche (3 : 1 → 187 px, bornée à 84 + 40 = 124 px), jamais plus petite que la bande de base
+    assert 'class="ban" style="--hb:124px"' in doc
+    # titre du bandeau : une taille calculée, bornée, identique pour le dernier mot (règle `font:inherit`)
+    m = re.search(r'<div class="colo"><div><b style="--tc:(\d+)px">Good Evening <span class="ac">Europe!</span></b>', doc)
+    assert m and 12 <= int(m.group(1)) <= 30
+    assert re.search(r"\.colo b \.ac[^{]*\{font:inherit", css)
+    # un titre plus long : une taille plus petite, jamais en dessous du minimum
+    assert (rendu_eurovision.taille_titre_bandeau("Good Evening Europe!")
+            > rendu_eurovision.taille_titre_bandeau("Good Evening Europe, la grande soirée de la maison"))
+    assert rendu_eurovision.taille_titre_bandeau("x" * 200) == "12px"
+
+
+def _rendre_titre(titre: str, affiche: bytes) -> str:
+    """Finale d'exemple (personnes inventées), affiche donnée en « banniere »."""
+    jr = D.exemple()
+    n = {"journal": jr, "numero_main": "", "images": {}, "duos": EV.duos_defaut(jr), "commentaires": EV.tirer(jr, n=3, graine=3)}
+    imgs = {"apero": D.PNG, "poster": D.PNG, "logo": D.PNG, "banniere": affiche}
+    g = rendu_eurovision.donnees(n, titre, imgs, lambda i: D.GRIS)
+    return rendu_eurovision.document(g, "impose")
+
+
+def test_dimensions_des_images_lues_sans_bibliotheque():
+    assert rendu_eurovision.dimensions_image(_png(300, 100)) == (300, 100)
+    assert rendu_eurovision.dimensions_image(b"pas une image du tout, juste du texte") is None
+    assert rendu_eurovision.hauteur_bande(_png(300, 100), 84, 124) == 124
+    assert rendu_eurovision.hauteur_bande(_png(561, 90), 84, 124) == 90
+    assert rendu_eurovision.hauteur_bande(None, 84, 124) == 84
+
+
+@pytest.mark.parametrize("titre", ["Good Evening Europe!", "Good Evening Europe, la grande soirée de la maison"])
+def test_affiche_large_et_titre_long_sans_debordement(titre):
+    """L'affiche entière (4 : 1) et un titre long ne font pas déborder la page 4 (contrôle Chromium, sinon ignoré)."""
+    _verifier(_rendre_titre(titre, _png(400, 100)))
+
+
+def _largeurs_du_titre(titre: str) -> dict:
+    """Rend la finale dans Chromium, rejoue `window.ajuster()` et mesure le titre du bandeau (vraie largeur d'Anton)."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("Playwright absent")
+    doc = _rendre_titre(titre, _png(400, 100))
+    with sync_playwright() as pw:
+        try:
+            nav = pw.chromium.launch(args=["--no-sandbox"])
+        except Exception as ex:  # noqa: BLE001
+            pytest.skip(f"Chromium absent : {str(ex).splitlines()[0][:100]}")
+        try:
+            pg = rendu._page_sans_reseau(nav)
+            pg.set_content(doc, wait_until="load")
+            pg.evaluate("document.fonts.ready.then(() => window.ajuster())")
+            return pg.evaluate("""() => { const b = document.querySelector('.colo b'), colo = b.closest('.colo'), cs = getComputedStyle(colo);
+                const r = document.createRange(); r.selectNodeContents(b);
+                const place = colo.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+                              - colo.querySelector('i').offsetWidth - parseFloat(cs.columnGap || 12);
+                const tailles = new Set([...b.querySelectorAll('*')].map(e => getComputedStyle(e).fontSize).concat([getComputedStyle(b).fontSize]));
+                return {largeur: r.getBoundingClientRect().width, place, taille: parseFloat(getComputedStyle(b).fontSize),
+                        tailles: [...tailles], colo: colo.clientWidth, deborde: b.scrollWidth > b.parentElement.clientWidth + 1}; }""")
+        finally:
+            nav.close()
+
+
+@pytest.mark.parametrize("titre", ["M" * 40, "Good Evening Europe!", "Good Evening Europe, la grande soirée de la maison"])
+def test_titre_du_bandeau_mesure_dans_le_rendu_sans_deborder_en_largeur(titre):
+    """0.37.0 : taille ajustée sur la largeur RÉELLE : jamais plus large que la place (40 « M » comme le vrai titre), une seule
+    taille pour tout le titre, et le vrai titre remplit la place (à 90 % au moins) tant que le plafond de taille n'est pas atteint."""
+    m = _largeurs_du_titre(titre)
+    assert m["largeur"] <= m["place"] + 0.5, m
+    assert len(m["tailles"]) == 1, m                              # même taille pour le dernier mot (rose)
+    if m["taille"] < 30 and m["taille"] > 12:
+        assert m["largeur"] >= 0.9 * m["place"], m

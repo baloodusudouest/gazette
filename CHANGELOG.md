@@ -1,5 +1,39 @@
 # Journal des versions
 
+## 0.37.0 — 20 décembre 2026 (charte commune 0.17.0 et remarques de la revue des écrans)
+Charte commune 0.17.0 (Projectionniste 0.7.0 en est le pilote, validé le 20/12/2026) et remarques de Julien du même jour. Socle 0.17.1. Ce que Gazette fabrique s'appelle une **publication** ; « Journal » ne désigne plus que l'historique commun.
+
+**Interface**
+- Composants du socle 0.17.1 (boutons, appui maintenu pour effacer, icônes de ligne, interrupteur, Journal commun, rail, nouveautés, blocs repliables, champs, écrans vides et attentes), vert anis comme couleur de l'appli, contrôle automatique des boutons dans la CI.
+- Menu : À traiter (avec son nombre), Livrets, Archives, Connexion, Réglages ; ouverture sur Livrets, sans surtitre ; la version en bas du rail ouvre les nouveautés.
+- La Gazette, La Récidive et le livret Eurovision ont **la même disposition**, celle de La Récidive : nom et état côte à côte, sous-titre, puis la rangée de boutons sous le titre (IA, Fiche complète, Enregistrer, Approuver ou Approuvée), un seul bouton plein ; le retour mène à Livrets ou à À traiter selon d'où l'on vient ; la même barre de validation partout.
+- Réglages par blocs : **une carte par publication**, aides complètes, mot des hôtes qui s'ajuste à son texte, simulation d'une publication, règles, restauration, Journal commun, lignes d'état (dossier de données, écriture, impression, rendu PDF), version.
+- **Connexion** : sous la fiche de chaque lien, ce qui lui est propre : Banque d'inspiration et Top 5 (importer, exporter ou télécharger, **vider par appui maintenu**), envois vers carnet, numéros envoyés à Paperless (« Nettoyer la liste » et « Renvoyer » par appui maintenu), réglages du lien avec leur Enregistrer ; gestes de fiche (tout envoyer à carnet, anciens numéros à Paperless) sur la fiche du service.
+- Plus aucune boîte de confirmation du navigateur ; dates de la charte ; « Approuvée » partout.
+- Tuile « Dossier de données » dans À traiter quand le dossier refuse l'écriture, avec ce qu'il faut faire ; les erreurs des gestes s'affichent sous les boutons au lieu d'échouer en silence.
+- Tests d'écran : 82 cas PC et iPhone.
+
+**Serveur**
+- **S0, le nom `journal` est libéré** : `app/journal.py` devient `app/publication.py` (les modèles de la Gazette, de La Récidive et de Good Evening Europe!) ; `app/journal.py` est maintenant le Journal commun du socle (copié, jamais retouché), avec `maison.py` et `paperless.py` (diffuseur 0.17.1). La clé de réglage `journal` en base et `PUT /api/reglages/journal` ne changent pas (charte § 8). `/health` annonce `fichiers_communs` ; `GET /api/changelog` ; `GET /api/etat` ; écriture d'essai du dossier de données au démarrage puis toutes les heures (tuile « À traiter » `donnees`, tâche `ecriture-du-dossier`) ; toute écriture sous `/api/` doit venir du même site (403 sinon), sauf `/api/connexion` ; `COPY CHANGELOG.md` dans le Dockerfile.
+- **S1, aucun secret dans une réponse** : les réglages des publications sont tous des textes d'usage, aucun n'est secret (donc pas de forme `{regle, fin}`). Les guides de Connexion n'affichent plus l'adresse du PC ni celle de Douze points, seulement « réglée (variable) ». Test : aucune valeur de mot de passe, de jeton ou de clé, ni adresse privée, dans toutes les réponses GET.
+- **S2, Journal commun** (`journal.db`) : l'ancien historique est repris ligne par ligne (une clé par ligne, non annulable, sans perte ni doublon, même après un retour arrière de la base) ; les lignes nouvelles sont des phrases françaises avec origine `ecran`, `automatique` ou `externe` : approbation et retrait d'approbation, enregistrements (une ligne par minute et par publication), PDF, envois à carnet et Paperless, imports et vidages de la Banque et du Top 5, changements de réglages (annulables « seulement si inchangé »), restauration (annulable). L'ancienne table n'est plus écrite ; `GET /api/reglages` ne rend plus `historique`. Une panne du Journal n'empêche aucun geste.
+- **S3, Connexion** : la Banque d'inspiration et le Top 5 sont des fiches `source` (`contenu`, `importe_le`) ; leurs routes d'import, d'export et de vidage restent, plus `DELETE /api/culture` (retour à la version livrée). Les réglages liés à un service sont publiés sur sa fiche (`reglages: [{cle, nom}]`, clés inchangées) ; gestes `envoyer-tout` (carnet) et `anciens` (Paperless).
+- **S4, vocabulaire** : « Approuvée » partout côté serveur ; aides des réglages avec majuscule et point ; libellé « Titre de la Gazette ». La coquille « Nos amis on des secrets » n'existe ni dans le code ni dans les modèles : c'est une valeur déjà enregistrée par Julien, elle n'est pas touchée.
+- **S5, livret Douze points** : le logo remplit le badge rond ; le bandeau de couverture montre l'affiche entière (sans rognage, hauteur de bande lue dans l'image, au plus 40 px de plus que la bande de base) ; le titre du bandeau tient sur une seule taille, calculée pour la largeur.
+- **Relecture d'Ultron (serveur)** :
+  - G2 : `journal.DEFAUTS` restant dans `_titre_euro` devenait `publication.DEFAUTS` (le titre de l'édition spéciale vide en base cassait À traiter, Paperless, l'écran et le PDF Eurovision) ; pyflakes passe sur `app/` en test et en CI (`requirements-dev.txt`, `tests.yml`) ; deux oublis trouvés et corrigés (import inutile, variable inutilisée).
+  - G3 : une seule fiche « Wikipédia » (`wikipedia`) : « Vérifier » lit le français et l'anglais, le détail dit les deux.
+  - G4 : dates des fiches et guides de Connexion en forme commune (« 20 déc. 2026 à 14:03 », `_dh`), plus aucune forme machine.
+  - G5 : les messages renvoient vers « Connexion › <fiche> » (Banque d'inspiration, Carnet, Paperless, Larousse, IA du PC) ; un test refuse tout « Réglages › » vers un bloc parti.
+  - G6 : « Vérifier » d'une fiche (`POST /api/maison/services/{id}/verifier`) subit le contrôle de même origine (403 venu d'un autre site) ; l'Anneau, sans en-têtes de navigateur, passe.
+  - G7 : la clé de reprise de l'ancien historique porte le numéro, le geste, la date et le texte (empreinte) : retour arrière avec numéros réutilisés sans perte ni doublon.
+  - G8 : la reprise de l'ancien historique tourne en tâche de fond, par lots de 200, dans un fil : `/health` répond tout de suite.
+  - G9 : correction unique de « Nos amis on des secrets » en « ont » dans une accroche de La Récidive déjà enregistrée (marque en base `corr_ont_0370`, ligne annulable au Journal, rien d'autre touché).
+  - G10 : le titre du bandeau Douze points est ajusté en mesurant la largeur réelle dans le rendu (`window.ajusterTitre`, 12 à 30 px, une seule taille) ; test Chromium de débordement en largeur (40 « M », « Good Evening Europe! », titre long).
+  - G14 : prénoms réels remplacés dans le dépôt public (CHANGELOG, banque, récidive, prompt, tests) ; un test le garde.
+- Paperless : un PDF déjà connu (même empreinte) est relié, pas renvoyé ; un renvoi voulu sans correction ne crée donc pas de second document.
+- Tests : `tests/test_serveur_0370.py` (34) et mises à jour des tests existants. **Jamais essayé sur la vraie installation** (voir REPRISE.md).
+
 ## 0.36.0 — 19 décembre 2026 (listes repliables)
 Demande de Julien du 19/12/2026 : toute liste vit dans un bloc qu'on peut replier, pour moins faire défiler. Ouverte au départ jusqu'à 5 éléments, repliée au-delà ; aucune mémoire de l'état. Socle 0.15.0 (`frontend/src/lib/components/Repliable.svelte`, copié tel quel, plus un `svelte-ignore state_referenced_locally` : l'état de départ est voulu).
 Listes passées dans `Repliable` (écran › liste) :
@@ -203,7 +237,7 @@ Tests : `test_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic_0360` (R�
   - section écrite **sans « # »** (« RUMEURS », « **Titres :** ») : reconnue ;
   - textes **sans tiret**, séparés de lignes vides : sous une section, chaque ligne non vide compte ; les phrases de l'IA autour (« Voici la suite : », « Souhaitez-vous… ? ») sont ignorées ;
   - **balise {prenom} perdue** par l'IA (« Selon le facteur,  aurait… ») : remise à la place du double espace ; une rumeur ou un titre sans {prenom} est désormais écarté (« sans {prenom} »).
-- **Élision devant le prénom** : « qu'{prenom} » ou « que {prenom} » donne « que Paul » ou « qu'Océane » ; pareil pour « de / d' ».
+- **Élision devant le prénom** : « qu'{prenom} » ou « que {prenom} » donne « que Paul » ou « qu'Aurore » ; pareil pour « de / d' ».
 - Résultat sur les deux fichiers : 100 et 103 rumeurs lues. Tests : 245. Jamais essayé sur la vraie installation.
 
 ## 0.25.0 — 18 novembre 2026 (bouton IA qui lance tout, mot des hôtes jamais répété, banque d'inspiration)
@@ -217,9 +251,9 @@ Tests : `test_liste_de_plus_de_5_elements_repliee_puis_ouverte_au_clic_0360` (R�
 - Tests : 242 (`tests/test_banque_025.py`, écran `test_banque_d_inspiration`). Jamais essayé sur la vraie installation.
 
 ## 0.24.2 — 18 novembre 2026 (courrier des lecteurs, légendes avec les complices, albums toujours affichés)
-- **Courrier des lecteurs : « rien d'utilisable »** (vu chez Julien le 18/11 sur la Récidive d'Océane). Le modèle écrivait des lettres plus longues que la place (400 signes) et elles étaient toutes écartées ; avec un genre inconnu, « il faut », « il y a » faisaient aussi écarter une lettre. Désormais une lettre (et sa réponse) trop longue est ramenée à ses premières phrases entières, la signature est coupée au mot, et le « il » impersonnel ne compte plus. Si tout est encore écarté, le message dit pourquoi (« Écartées : 3 trop longue, 1 genre inconnu… »). Même règle du « il » pour les titres.
+- **Courrier des lecteurs : « rien d'utilisable »** (vu chez Julien le 18/11 sur la Récidive d'Aurore). Le modèle écrivait des lettres plus longues que la place (400 signes) et elles étaient toutes écartées ; avec un genre inconnu, « il faut », « il y a » faisaient aussi écarter une lettre. Désormais une lettre (et sa réponse) trop longue est ramenée à ses premières phrases entières, la signature est coupée au mot, et le « il » impersonnel ne compte plus. Si tout est encore écarté, le message dit pourquoi (« Écartées : 3 trop longue, 1 genre inconnu… »). Même règle du « il » pour les titres.
 - **Modèle par défaut : mistral-nemo** (au lieu de qwen2.5:7b) quand `GAZETTE_OLLAMA_MODELE` est vide : l'écran affichait « Modèle : qwen2.5:7b », la variable n'arrivait plus au conteneur.
-- **Légende de gabarit avec les personnes de la photo** (demande de Julien du 18/11) : « Cliché du 28 juin 2007, avec Mickaël, Anaïs et Violène, ressorti pour l'occasion. » (personnes reconnues par Immich sur la photo elle-même, sans l'invité ; au-delà de trois : « … et leurs complices »). Une légende retouchée n'est jamais remplacée. Pour l'IA, les personnes de la photo sont distinguées de celles de l'album, et au moins trois propositions sur cinq mettent l'invité en scène avec l'une d'elles, en la nommant.
+- **Légende de gabarit avec les personnes de la photo** (demande de Julien du 18/11) : « Cliché du 28 juin 2007, avec Bastien, Clémence et Rosalie, ressorti pour l'occasion. » (personnes reconnues par Immich sur la photo elle-même, sans l'invité ; au-delà de trois : « … et leurs complices »). Une légende retouchée n'est jamais remplacée. Pour l'IA, les personnes de la photo sont distinguées de celles de l'album, et au moins trois propositions sur cinq mettent l'invité en scène avec l'une d'elles, en la nommant.
 - **Album toujours affiché** (« Immich · Album : … ») : tous les albums de la photo, même ceux qui ne disent rien à l'IA (« 2008 », « Divers ») ; l'IA ne reçoit toujours que les albums parlants. Valable aussi pour la photo de la Gazette.
 - Contexte Immich lu avant la 0.24.2 : relu une fois à l'ouverture d'une édition pas approuvée (et à la préparation), la légende de gabarit est alors complétée.
 - `immich.contexte` rend aussi `tous` (albums) et `sur_photo` (prénoms) ; `recidive.legende(photo, avec_gens)`, `recidive.est_gabarit`, `recidive.complices` ; `ollama.genre_devine`, `ollama.phrases_qui_tiennent`, `lettres(…, ecarts)`.

@@ -38,11 +38,11 @@ def guide(url: str) -> dict:
     """0.20.2 : la marche à suivre complète affichée dans Connexion › IA du PC : réglages lus, démarrage normal,
     installation (une seule fois) et pannes connues, avec les commandes PowerShell à copier. Rien de propre à une
     machine (ni dossier, ni nom) : l'adresse vient de GAZETTE_OLLAMA_URL, le modèle de GAZETTE_OLLAMA_MODELE."""
-    adresse = url or "http://<adresse du PC>:11434"
+    adresse = "l'adresse du PC (GAZETTE_OLLAMA_URL)"      # 0.37.0 : jamais l'adresse elle-même dans une réponse (§ 3.9)
     journal = '"$env:LOCALAPPDATA\\Ollama\\server.log"'
     return {
         "reglages": [
-            {"nom": "Adresse appelée", "valeur": url or "pas réglée (GAZETTE_OLLAMA_URL vide)"},
+            {"nom": "Adresse appelée", "valeur": "réglée (GAZETTE_OLLAMA_URL)" if url else "pas réglée (GAZETTE_OLLAMA_URL vide)"},
             {"nom": "Modèle", "valeur": MODELE + ("" if os.environ.get("GAZETTE_OLLAMA_MODELE", "").strip()
                                                   else " (par défaut ; GAZETTE_OLLAMA_MODELE pour en changer)")},
             {"nom": "Propositions", "valeur": f"{NOMBRE} titres de {MAXI} caractères au plus, {ESSAIS} essais"},

@@ -6,7 +6,9 @@
   import BookUser from '@lucide/svelte/icons/book-user'
   import { api } from '$lib/api.js'
   import { Button } from '$lib/components/ui/button/index.js'
-  import { dateLongue } from '$lib/format.js'
+  import Champ from '$lib/components/Champ.svelte'
+  import Proposition from '$lib/Proposition.svelte'
+  import { dateCourte } from '$lib/dates.ts'
   let { valeur = {}, bouton = 'Créer la fiche', onvalider, onannuler = null } = $props()
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
   const nomDeDepart = valeur.nom ?? ''
@@ -42,7 +44,7 @@
     choisi = true
   }
   function dateDe(p) {
-    if (p.naissance) return `né·e le ${dateLongue(p.naissance)}`
+    if (p.naissance) return `né·e le ${dateCourte(p.naissance)}`
     if (p.jour) return `le ${p.jour === 1 ? '1er' : p.jour} ${MOIS[p.mois - 1]}, année inconnue`
     return 'date inconnue'
   }
@@ -63,38 +65,33 @@
 </script>
 
 <form onsubmit={valider} class="grid gap-3 sm:grid-cols-2">
-  <label class="grid gap-1 text-sm">
-    <span class="text-muted-foreground">Nom à la une</span>
+  <Champ label="Nom à la une">
     <input required bind:value={nom} oninput={() => { choisi = false; chercher() }} placeholder="Prénom Nom" autocomplete="off"
            class="h-10 rounded-lg border bg-background px-3" />
-  </label>
+  </Champ>
   {#if propositions.length}
     <div class="rounded-xl border bg-background p-2 sm:col-span-2" role="group" aria-label="Contacts de carnet">
-      <p class="mb-1 flex items-center gap-1.5 px-1 text-xs text-muted-foreground"><BookUser class="size-3.5" aria-hidden="true" />Dans carnet</p>
+      <p class="mb-1 flex items-center gap-1.5 px-1 text-petit text-muted-foreground"><BookUser class="size-3.5" aria-hidden="true" />Dans carnet</p>
       <ul class="grid gap-1">
         {#each propositions as p}
-          <li><button type="button" onclick={() => prendre(p)} class="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-secondary">
-            <b>{p.nom}</b> <span class="text-muted-foreground">· {dateDe(p)}</span></button></li>
+          <li><Proposition onclick={() => prendre(p)}>
+            <b>{p.nom}</b> <span class="text-muted-foreground">· {dateDe(p)}</span></Proposition></li>
         {/each}
       </ul>
     </div>
   {/if}
-  <label class="grid gap-1 text-sm">
-    <span class="text-muted-foreground">Prénom (« Exemplaire de … »)</span>
+  <Champ label="Prénom (« Exemplaire de … »)">
     <input bind:value={prenom} placeholder="le premier mot du nom" class="h-10 rounded-lg border bg-background px-3" />
-  </label>
-  <label class="grid gap-1 text-sm">
-    <span class="text-muted-foreground">Date de naissance</span>
+  </Champ>
+  <Champ label="Date de naissance" aide={indice}>
     <input required type="date" bind:value={naissance} class="h-10 rounded-lg border bg-background px-3" />
-    {#if indice}<span class="text-xs text-primary">{indice}</span>{/if}
-  </label>
-  <label class="grid gap-1 text-sm">
-    <span class="text-muted-foreground">Autres noms dans les réservations</span>
+  </Champ>
+  <Champ label="Autres noms dans les réservations">
     <input bind:value={alias} placeholder="séparés par des virgules" class="h-10 rounded-lg border bg-background px-3" />
-  </label>
+  </Champ>
   <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
     <Button type="submit" disabled={envoi}>{bouton}</Button>
     {#if onannuler}<Button type="button" variant="outline" onclick={onannuler}>Annuler</Button>{/if}
-    {#if erreur}<span class="text-sm text-destructive" role="alert">{erreur}</span>{/if}
+    {#if erreur}<span class="text-secondaire text-destructive" role="alert">{erreur}</span>{/if}
   </div>
 </form>

@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from app import journal, main, rendu
+from app import main, rendu, publication
 from app.config import Config
 from tests.faux_paperless import FauxPaperless
 from tests.test_recidive import JETON, MDP, _carnet, _deux_sejours, _faux_immich, _photos_camille, ha, j  # noqa: F401
@@ -21,7 +21,10 @@ def faux():
 
 @pytest.fixture
 def appli(tmp_path, faux, monkeypatch):
-    monkeypatch.setattr(rendu, "pdf", lambda doc, mode: (b"%PDF-1.4 " + str(hash(doc)).encode(), []))
+    # Un PDF différent à chaque rendu (socle 0.16.0 : un fichier de même empreinte déjà rangé n'est jamais renvoyé ;
+    # un renvoi voulu l'est « après correction », donc avec un autre PDF).
+    rendus = iter(range(1, 10**6))
+    monkeypatch.setattr(rendu, "pdf", lambda doc, mode: (b"%PDF-1.4 " + str(next(rendus)).encode(), []))
 
     def faire(jeton="jeton-gazette", lecture_seule=False):
         main.ETAT.clear()
@@ -37,7 +40,7 @@ def appli(tmp_path, faux, monkeypatch):
         c = TestClient(main.app)
         c.__enter__()
         b = main.ETAT["base"]
-        journal.enregistrer(b, {**journal.charger(b), "signature": "Les hôtes de test", "chez": "à Testville"})
+        publication.enregistrer(b, {**publication.charger(b), "signature": "Les hôtes de test", "chez": "à Testville"})
         assert c.post("/api/connexion", json={"mot_de_passe": MDP}).status_code == 200
         return c
     yield faire

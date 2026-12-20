@@ -5,8 +5,9 @@ import urllib.error
 import pytest
 from fastapi.testclient import TestClient
 
-from app import journal, main, maison
+from app import main, maison, publication
 from app.config import Config
+from tests.journal_aide import lignes
 
 MDP = "mot-de-passe-de-test"
 JETON_HA = "jeton-ha-de-test"
@@ -37,7 +38,8 @@ def connecter(c):
 
 
 def historique(c) -> str:
-    return " | ".join(h["detail"] for h in c.get("/api/reglages").json()["historique"])
+    """Phrases et détails du Journal commun (0.37.0) mis bout à bout."""
+    return " | ".join(f"{h['phrase']} {h['detail'] or ''}" for h in lignes(c))
 
 
 # ---------------------------------------------------------------- reprise au premier démarrage
@@ -49,17 +51,18 @@ def test_reprise_des_anciennes_variables_une_seule_fois(tmp_path, monkeypatch):
         connecter(c)
         r = c.get("/api/reglages").json()["reglages"]
         assert r["titre"] == "Le Courrier des Essais" and r["larousse"] is False
-        assert r["lieu"] == journal.DEFAUTS["lieu"]                     # variable absente : valeur par défaut
+        assert r["lieu"] == publication.DEFAUTS["lieu"]                     # variable absente : valeur par défaut
         assert main.ETAT["sources"].larousse_actif is False
         h = historique(c)
-        assert "repris de GAZETTE_TITRE" in h and "repris de GAZETTE_LAROUSSE" in h and "GAZETTE_LIEU" not in h
+        assert "Variable lue une seule fois : GAZETTE_TITRE" in h and "GAZETTE_LAROUSSE" in h and "GAZETTE_LIEU" not in h
+        assert "Réglage « Titre de la Gazette » repris" in h
     # Second démarrage : la variable a changé (ou a disparu de la stack), elle n'est plus lue
     monkeypatch.setenv("GAZETTE_TITRE", "Un autre titre")
     monkeypatch.setenv("GAZETTE_LIEU", "Un autre lieu")
     with demarrer(tmp_path) as c:
         connecter(c)
         r = c.get("/api/reglages").json()["reglages"]
-        assert r["titre"] == "Le Courrier des Essais" and r["lieu"] == journal.DEFAUTS["lieu"]
+        assert r["titre"] == "Le Courrier des Essais" and r["lieu"] == publication.DEFAUTS["lieu"]
         assert "Un autre" not in historique(c)
 
 
@@ -82,7 +85,7 @@ def test_put_reglages_et_mauvais_types(tmp_path):
         r = c.put("/api/reglages", json={"titre": "La Gazette des Essais", "larousse": False, "accent": "#123456"})
         assert r.status_code == 200 and r.json()["titre"] == "La Gazette des Essais" and r.json()["larousse"] is False
         assert c.get("/api/reglages").json()["reglages"]["accent"] == "#123456"
-        for corps, mot in (({"larousse": "non"}, "Larousse"), ({"titre": 12}, "Titre du journal"),
+        for corps, mot in (({"larousse": "non"}, "Larousse"), ({"titre": 12}, "Titre de la Gazette"),
                            ({"signature": ["a"]}, "Signature"), ({"accent": "rouge"}, "#RRGGBB"),
                            ({"titre": ""}, "à remplir"), ([1, 2], "objet")):
             r = c.put("/api/reglages", json=corps)
@@ -115,9 +118,9 @@ def test_sauvegarde_ouverte_par_le_jeton_commun_seul(tmp_path, monkeypatch):
         s = r.json()
         assert s["contrat"] == 1 and s["appli"] == "gazette" and s["version"] == main.__version__
         assert s["reglages"]["titre"] == "Le Courrier des Essais" and s["reglages"]["larousse"] is False
-        assert set(s["reglages"]) == set(journal.DEFAUTS)                     # tous les réglages du journal, rien d'autre
+        assert set(s["reglages"]) == set(publication.DEFAUTS)                     # tous les réglages du journal, rien d'autre
         assert not any(maison.est_secret(k) for k in s["reglages"])
-        assert not set(map(maison.cle, journal.EXCLUS)) & set(map(maison.cle, s["reglages"]))
+        assert not set(map(maison.cle, publication.EXCLUS)) & set(map(maison.cle, s["reglages"]))
         texte = r.text
         for secret in (COMMUN, JETON_HA, MDP, "ancien-jeton-par-paire", str(tmp_path), "MAISON_", "GAZETTE_"):
             assert secret not in texte
@@ -134,7 +137,7 @@ def test_porte_ha_toujours_fermee_au_jeton_commun(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- restaurer
 
-SAUVES = {"titre": "La Gazette d'avant", "lieu": journal.DEFAUTS["lieu"], "accent": "#1B4E9E", "larousse": False,
+SAUVES = {"titre": "La Gazette d'avant", "lieu": publication.DEFAUTS["lieu"], "accent": "#1B4E9E", "larousse": False,
           "jeton": "ne-doit-jamais-entrer", "cle_inconnue": "ignorée"}
 
 
@@ -172,7 +175,7 @@ def test_restaurer_dates_differences_application(tmp_path, monkeypatch):
         reg = c.get("/api/reglages").json()
         assert reg["reglages"]["titre"] == "La Gazette d'avant" and reg["reglages"]["larousse"] is False
         assert "jeton" not in reg["reglages"] and main.ETAT["sources"].larousse_actif is False
-        assert "restaurés depuis la sauvegarde du 2026-11-15" in historique(c)
+        assert "Réglages restaurés depuis la sauvegarde du 15 nov. 2026" in historique(c)
         # Une seconde fois : rien à restaurer
         assert c.post("/api/restaurer", json={"le": "2026-11-15"}).json()["restaures"] == []
 
@@ -204,4 +207,4 @@ def test_restaurer_sauvegarde_invalide_refusee(tmp_path):
         connecter(c)
         r = c.post("/api/restaurer", json={"le": "2026-11-15"})
         assert r.status_code == 422 and "#RRGGBB" in r.json()["detail"]
-        assert c.get("/api/reglages").json()["reglages"]["accent"] == journal.DEFAUTS["accent"]
+        assert c.get("/api/reglages").json()["reglages"]["accent"] == publication.DEFAUTS["accent"]

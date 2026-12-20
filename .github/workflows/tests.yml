@@ -22,7 +22,11 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       # Interface compilée et navigateur : tests d'écran et contrôle des débordements du livret
       - run: cd frontend && npm ci && npx vite build
+      # Un seul composant de bouton, aucune taille de texte au jugé (socle 0.17.0, format.md § 12)
+      - run: python3 tools/controle_boutons.py
       - run: pip install -r requirements-dev.txt && python -m playwright install --with-deps chromium
+      # Noms inconnus et imports inutiles dans app/ (0.37.0 : un `journal.DEFAUTS` oublié après le renommage est passé)
+      - run: python -m pyflakes app/*.py
       - run: python -m pytest -q
 
   interface:
@@ -35,3 +39,4 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: cd frontend && npm ci && npx vite build
+      - run: python3 tools/controle_boutons.py

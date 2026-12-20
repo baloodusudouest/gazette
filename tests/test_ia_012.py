@@ -241,15 +241,15 @@ def test_livre_d_or_pour_l_ia(monter):
 def test_legende_de_gabarit_nomme_les_personnes_de_la_photo():
     """0.24.2 : demande de Julien du 18/11 — la légende parle des personnes taguées avec l'invité."""
     from app import recidive as R
-    x = {"id": "a", "date": "2007-06-28", "ancien": True, "contexte": {"sur_photo": ["Mickaël", "Anaïs", "Violène"]}}
-    assert R.legende(x) == "Cliché du 28 juin 2007, avec Mickaël, Anaïs et Violène, ressorti pour l'occasion."
-    x["contexte"]["sur_photo"] = ["Mickaël", "Anaïs", "Violène", "Jean", "Julien"]
-    assert "avec Mickaël, Anaïs et leurs complices," in R.legende(x)
+    x = {"id": "a", "date": "2007-06-28", "ancien": True, "contexte": {"sur_photo": ["Bastien", "Clémence", "Rosalie"]}}
+    assert R.legende(x) == "Cliché du 28 juin 2007, avec Bastien, Clémence et Rosalie, ressorti pour l'occasion."
+    x["contexte"]["sur_photo"] = ["Bastien", "Clémence", "Rosalie", "Jean", "Julien"]
+    assert "avec Bastien, Clémence et leurs complices," in R.legende(x)
     x["legende"] = R.legende(x, avec_gens=False)                 # ancien gabarit : toujours reconnu comme tel
     assert R.est_gabarit(x)
     x["legende"] = "Retouchée par Julien."
     assert not R.est_gabarit(x)
-    prompt = O.consigne("", "photo", "femme", "Camille", contexte={"albums": [], "personnes": ["Mickaël", "Léa"],
-                                                                   "sur_photo": ["Mickaël"]})
-    assert "sur la photo avec l'invité : Mickaël" in prompt and "autres personnes de l'album : Léa" in prompt
-    assert "mettent en scène Camille avec une des personnes sur la photo (Mickaël)" in prompt
+    prompt = O.consigne("", "photo", "femme", "Camille", contexte={"albums": [], "personnes": ["Bastien", "Léa"],
+                                                                   "sur_photo": ["Bastien"]})
+    assert "sur la photo avec l'invité : Bastien" in prompt and "autres personnes de l'album : Léa" in prompt
+    assert "mettent en scène Camille avec une des personnes sur la photo (Bastien)" in prompt

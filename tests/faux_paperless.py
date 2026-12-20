@@ -12,6 +12,7 @@ Usage : faux = FauxPaperless(); faux.compte("jeton-gazette", 3); client = Paperl
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import urllib.parse
@@ -27,6 +28,8 @@ class FauxPaperless:
         self.delai_traitement = delai_traitement
         self.envois = 0
         self.panne = False                 # True : toute requête échoue (réseau)
+        self.droits_comptes: dict[int, list[str]] = {}   # socle 0.16.0 : /api/ui_settings/ ; absent = tous les droits
+        self.delai_depasse = False         # socle 0.16.0 : l'envoi arrive mais la réponse se perd (TimeoutError)
         self._n = {"doc": 0, "tag": 0, "type": 0}
 
     # ---------------------------------------------------------------- préparation
@@ -118,8 +121,18 @@ class FauxPaperless:
         chemin = parts.path
         self._traiter()
 
+        if chemin == "/api/ui_settings/" and methode == "GET":
+            perms = self.droits_comptes.get(u, ["view_document", "add_document", "change_document", "view_tag",
+                                                "add_tag", "view_documenttype", "add_documenttype"])
+            return self._rep(200, {"user": {"id": u}, "settings": {}, "permissions": perms})
+
         if chemin == "/api/documents/post_document/" and methode == "POST":
             c = self._multipart(entetes, donnees)
+            octets = c["document"][0]
+            # comme Paperless sans Tika ni Gotenberg : PDF et images seulement (refus de validation, champ « document »)
+            if not (octets.startswith(b"%PDF") or octets[:4] in (b"\x89PNG", b"II*\x00", b"MM\x00*")
+                    or octets.startswith(b"\xff\xd8\xff")):
+                return self._rep(400, {"document": ["Type de fichier non pris en charge."]})
             self.envois += 1
             self.en_traitement.append({"title": c["title"][0].decode(), "owner": u, "voir": set(),
                                        "tags": [int(x) for x in c.get("tags", [])],
@@ -131,16 +144,28 @@ class FauxPaperless:
             for t in [int(x) for x in c.get("tags", [])]:
                 if self.tags[t]["name"] == "Impôts":                    # règle « Impôts → dime » (utilisateur 4)
                     self.en_traitement[-1]["voir"].add(4)
+            if self.delai_depasse:
+                self.delai_depasse = False
+                raise TimeoutError("faux délai dépassé après l'envoi")
             return self._rep(200, "tache-" + str(self.envois))
 
         if chemin == "/api/documents/" and methode == "GET":
             liste = [d for d in self.documents.values() if self._visible(d, u)]
             if "title__icontains" in q:
                 liste = [d for d in liste if q["title__icontains"][0].lower() in d["title"].lower()]
+            if "checksum__iexact" in q:
+                liste = [d for d in liste if hashlib.md5(d["octets"]).hexdigest() == q["checksum__iexact"][0].lower()]
             if "tags__id__all" in q:
                 t = int(q["tags__id__all"][0])
                 liste = [d for d in liste if t in d["tags"]]
             return self._rep(200, self._page(liste, q, self._doc_public))
+
+        m = re.fullmatch(r"/api/documents/(\d+)/metadata/", chemin)
+        if m:
+            d = self.documents.get(int(m.group(1)))
+            if not d or not self._visible(d, u):
+                return self._rep(404, {"detail": "Pas trouvé."})
+            return self._rep(200, {"original_checksum": hashlib.md5(d["octets"]).hexdigest(), "original_size": len(d["octets"])})
 
         m = re.fullmatch(r"/api/documents/(\d+)/(download/)?", chemin)
         if m:

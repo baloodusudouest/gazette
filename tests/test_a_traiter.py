@@ -13,7 +13,7 @@ JETON = "jeton-ha-de-test"
 COMMUN = "jeton-commun-de-test"
 CLE = "cle-anneau-de-test"
 IDS = {"fiches", "dates", "anniversaires", "recidives", "eurovisions", "eurovision-versions", "relire", "scandales",
-       "sans-scandale", "erreurs"}
+       "sans-scandale", "erreurs", "donnees"}
 
 
 @pytest.fixture()
@@ -80,7 +80,7 @@ def test_un_geste_change_le_nombre_a_la_lecture_suivante(client):
     assert client.post("/api/a-traiter/ignorer", json={"sorte": "fiche", "cle": "Sacha Exemple"}).status_code == 200
     assert par_id(client.get("/api/maison/a-traiter", headers=cle).json())["fiches"]["nombre"] == 1
     # créer la fiche manquante (POST /api/personnes) : le nombre retombe
-    client.post("/api/personnes", json={"nom": "Dominique Inconnu", "naissance": "1970-01-15"})
+    client.post("/api/personnes", json={"nom": "Dominique Inconnu", "naissance": "1970-07-15"})
     assert par_id(client.get("/api/maison/a-traiter", headers=cle).json())["fiches"]["nombre"] == 0
 
 

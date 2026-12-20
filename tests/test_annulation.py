@@ -6,6 +6,7 @@ Personnes inventées."""
 from tests.test_recidive import _deux_sejours, ha, j, monter  # noqa: F401  (fixture)
 
 from app import main
+from tests.journal_aide import poser_ancienne_ligne
 
 
 def _rid(r):
@@ -89,7 +90,7 @@ def test_fiches_laissees_par_l_ancienne_annulation_supprimees_au_demarrage(monte
     b = main.ETAT["base"]
     vieille = c.post("/api/personnes", json={"nom": "Camille Fabre", "naissance": "1988-07-07"}).json()["id"]
     b.remettre_livret(vieille)
-    b.noter("livret", vieille, f"séjour du {j(5)} annulé (ami) : Gazette remise à zéro")
+    poser_ancienne_ligne(b, "livret", vieille, f"séjour du {j(5)} annulé (ami) : Gazette remise à zéro")
     voulue = c.post("/api/personnes", json={"nom": "Léon Martin", "naissance": "1990-03-03"}).json()["id"]
     b.remettre_livret(voulue)                    # vide aussi, mais jamais annulée : gardée
     assert main._menage_remises_a_zero() == ["Camille Fabre"]

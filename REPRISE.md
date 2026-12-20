@@ -2,6 +2,21 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.37.0 (20 décembre 2026)** : charte commune, partie serveur (socle 0.17.1 ; la partie écran suit dans la même version). Journal commun, fiches Connexion `source`, secrets jamais renvoyés, même origine pour les écritures, `GET /api/etat` et `GET /api/changelog`. Jamais essayé sur la vraie installation.
+
+## État (20/12/2026) — 0.37.0 : serveur de la charte commune. 365 tests verts (hors écrans). Jamais essayé sur la vraie installation.
+
+## Changement (20/12/2026) — 0.37.0 : serveur
+- `app/journal.py` devient `app/publication.py` (modèles) ; `app/journal.py` est le Journal commun du socle (signé, jamais retouché), avec `maison.py` et `paperless.py`. Clé de réglage `journal` et `PUT /api/reglages/journal` inchangées.
+- `main.py` : `_noter(...)` remplace `base.noter` partout (phrases françaises, origine `ecran` / `automatique` / `externe` par `ContextVar`) ; `_reprendre_ancien_historique` (une clé `gazette-<id>` par ancienne ligne, non annulable) ; annuleurs `reglage` et `restauration` (`_defaire_reglage`, seulement si inchangé) ; `GET /api/etat` ; `GET /api/changelog` ; `DELETE /api/culture` ; essai d'écriture du dossier de données (tâche `ecriture-du-dossier`, tuile `donnees`) ; contrôle de même origine sur toute écriture `/api/` sauf `/api/connexion`.
+- `base.py` : `noter` retiré (l'ancienne table `journal` n'est plus écrite, encore lue par `fiches_remises_a_zero` et pour la reprise) ; `anciennes_lignes()`.
+- Fiches Connexion : `banque-inspiration` et `top5-culturel` (`source`) ; `reglages` sur `larousse`, `ia-pc`, `douze-points` ; gestes sur `carnet` et `paperless`. Guides Ollama et Douze points : plus d'adresse affichée.
+- `rendu_eurovision.py` : logo plein dans le badge, affiche entière au bandeau (hauteur lue dans l'image, au plus 40 px de plus), titre du bandeau d'une seule taille calculée.
+- Paperless 0.16 : PDF de même empreinte relié, pas renvoyé (les tests de renvoi font varier le PDF).
+- Relecture d'Ultron (G2 à G10, G14) : voir CHANGELOG 0.37.0. Reprise de l'ancien historique en fond par lots (clé = numéro + geste + date + texte) ; `_corriger_coquille_ont` (marque `corr_ont_0370`) ; une fiche « Wikipédia » ; `_dh` pour les dates ; même origine aussi sur « Vérifier » ; `AJUSTER_TITRE` (titre du bandeau mesuré) ; pyflakes en CI.
+- Tests : `tests/test_serveur_0370.py` (34), `tests/journal_aide.py`.
+- **Jamais essayé sur la vraie installation** : la reprise de l'ancien historique réel, les écritures sur le NAS (essai du dossier de données), le contrôle de même origine derrière le proxy de l'Anneau (en-têtes `Sec-Fetch-Site` / `Origin` réels), la correction de « Nos amis on des secrets » sur la vraie valeur enregistrée, la reprise en fond sur le vrai historique, le titre du bandeau mesuré avec la vraie affiche, l'interface (autre agent).
+
 > **0.36.0 (19 décembre 2026)** : listes repliables (socle 0.15.0) — `Repliable` dans À traiter, Livrets, Archives, Réglages, Livret (page 2, chronologie) et Eurovision (duos) ; liste complète dans CHANGELOG. Jamais essayé sur la vraie installation : l'affichage sur PC et iPhone réels.
 
 > **0.35.2 (18 décembre 2026)** : Prêt pour Immich 4 — recherches Immich en forme structurée (`filter`, `cursor`), valable en 3.4 et en 4.0. Jamais essayé sur la vraie installation.

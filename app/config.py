@@ -4,7 +4,7 @@
 (MAISON_PASSWORD, MAISON_JETON), la lecture seule (MAISON_LECTURE_SEULE, forçable par GAZETTE_LECTURE_SEULE), le
 jeton de Home Assistant (GAZETTE_JETON_HA) et l'adresse de carnet dans la stack (GAZETTE_CARNET_URL). 0.9 : l'adresse
 et la clé d'Immich (GAZETTE_IMMICH_URL, GAZETTE_IMMICH_CLE) pour La Récidive ; 0.9.1 : l'IA du PC (GAZETTE_OLLAMA_URL). Le titre du
-journal, le lieu, les hôtes, le mot par défaut, la couleur et Larousse se règlent dans l'appli (journal.py). 0.23 : l'adresse
+journal, le lieu, les hôtes, le mot par défaut, la couleur et Larousse se règlent dans l'appli (publication.py). 0.23 : l'adresse
 de Sillage (GAZETTE_SILLAGE_URL, défaut http://sillage:8093) pour les étapes proposées dans la fiche complète. 0.28 : l'adresse
 de Douze points (GAZETTE_DOUZE_POINTS_URL, défaut http://douze-points:8088) pour « Good Evening Europe! ». 0.30 : Paperless
 (GAZETTE_PAPERLESS_URL, défaut http://paperless:8000 ; GAZETTE_PAPERLESS_JETON, jeton du compte « gazette », vide = rien
@@ -55,6 +55,7 @@ class Config:
     douze_points_url: str = ""           # 0.28 : GAZETTE_DOUZE_POINTS_URL (http://douze-points:8088 par défaut) ; vide : pas lu
     paperless_url: str = ""              # 0.30 : GAZETTE_PAPERLESS_URL (http://paperless:8000 par défaut)
     paperless_jeton: str = ""            # 0.30 : GAZETTE_PAPERLESS_JETON (compte « gazette ») ; vide : rien n'est rangé
+    changelog: Path | None = None        # 0.37.0 : CHANGELOG.md lu par /api/changelog ; None = celui de l'image (main.CHANGELOG)
 
 
 def charger() -> Config:

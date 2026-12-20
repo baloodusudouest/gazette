@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import journal, main
+from app import main, publication
 from app import recidive as R
 from app.config import Config
 
@@ -162,7 +162,7 @@ def monter(tmp_path):
         c = TestClient(main.app)
         c.__enter__()
         b = main.ETAT["base"]
-        journal.enregistrer(b, {**journal.charger(b), "signature": "Les hôtes de test", "chez": "à Testville"})
+        publication.enregistrer(b, {**publication.charger(b), "signature": "Les hôtes de test", "chez": "à Testville"})
         assert c.post("/api/connexion", json={"mot_de_passe": MDP}).status_code == 200
         return c
     yield faire
@@ -587,10 +587,10 @@ def test_guide_de_l_ia_du_pc():
     """0.20.2 : la marche à suivre suit le modèle réglé et l'adresse appelée ; rien de propre à une machine."""
     from app import ollama
     g = ollama.guide("http://192.0.2.5:11434")
-    assert g["reglages"][0]["valeur"] == "http://192.0.2.5:11434"
+    assert g["reglages"][0]["valeur"] == "réglée (GAZETTE_OLLAMA_URL)"        # 0.37.0 : jamais l'adresse (§ 3.9)
     assert any(ollama.MODELE in p["signe"] for p in g["pannes"])
     assert any("ollama pull " + ollama.MODELE == u["commande"] for u in g["une_fois"])
-    assert "192.0.2.5" in " ".join(f for p in g["pannes"] for f in p["faire"])
+    assert "192.0.2.5" not in str(g)
     assert ollama.guide("")["reglages"][0]["valeur"].startswith("pas réglée")
     assert ollama.MODELE in ollama.MARCHE
 
@@ -609,7 +609,7 @@ def test_modele_sans_etiquette(monkeypatch):
 
 def test_lettres_trop_longues_ramenees_a_des_phrases_entieres():
     """0.24.2 : vu chez Julien le 18/11 — lettre longue écartée, rien d'utilisable. Elle garde ses premières phrases."""
-    longue = ("Depuis le jour où son ordinateur a pris place dans la cuisine, Océane ne quitte plus sa chaise. "
+    longue = ("Depuis le jour où son ordinateur a pris place dans la cuisine, Aurore ne quitte plus sa chaise. "
               "Elle affirme qu'il faut une journée entière pour trier ses onglets. " * 4)
     ls = O.lettres(f"Lettre : {longue}\nSignature : {'La chaise de la cuisine, ' * 5}\nRéponse : Courage.", "femme")
     assert ls and len(ls[0]["lettre"]) <= O.MAXI_LETTRE and ls[0]["lettre"].endswith(".")

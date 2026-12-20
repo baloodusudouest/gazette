@@ -330,7 +330,7 @@ def preparer(src: Sources, naissance: date, pays: str = "France") -> dict:
 
     # Chronologie de l'année : 3 repères du pays (« <année> en France »), 3 du monde, un par mois d'abord ; 6 en tout pour laisser la place à la culture
     fr_ids = {id(e) for e in annee_fr}
-    annee, origine = [], {}
+    annee = []
     for i, e in enumerate(dedoublonner(annee_fr + annee_monde)):
         f = fiche(e, i, "a")
         f["portee"] = "annee"

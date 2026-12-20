@@ -5,7 +5,8 @@
   import Trash2 from '@lucide/svelte/icons/trash-2'
   import { api } from '$lib/api.js'
   import { Button } from '$lib/components/ui/button/index.js'
-  import { dateCourte } from '$lib/format.js'
+  import BoutonMaintenu from '$lib/components/BoutonMaintenu.svelte'
+  import { dateCourte } from '$lib/dates.ts'
 
   let { id, nom = '', numero = '', retirable = null, onfait, compact = false } = $props()
   let ouvert = $state(false)
@@ -25,27 +26,27 @@
 </script>
 
 {#if !ouvert}
-  <button type="button" class="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:text-destructive hover:underline"
-          onclick={() => { ouvert = true; retirer = false; erreur = '' }}>
-    <Trash2 class="size-3.5" aria-hidden="true" />{compact ? 'Supprimer' : 'Supprimer cette édition'}</button>
+  <Button variant="supprimer" onclick={() => { ouvert = true; retirer = false; erreur = '' }}>
+    <Trash2 aria-hidden="true" />{compact ? 'Supprimer' : 'Supprimer cette édition'}</Button>
 {:else}
-  <div class="basis-full rounded-xl border border-destructive/60 bg-card p-3 text-sm" role="alertdialog" aria-label="Supprimer cette édition">
+  <div class="basis-full rounded-xl border border-destructive/60 bg-card p-3 text-secondaire" role="alertdialog" aria-label="Supprimer cette édition">
     <p>Supprimer cette édition{nom ? ` de ${nom}` : ''}{numero ? ` (N° ${numero})` : ''} ? Elle n'est pas approuvée : rien n'a paru. Une copie de la base est faite avant.</p>
     {#if retirable}
       {#if retirable.possible}
         <label class="mt-2 flex items-start gap-2">
           <input type="checkbox" bind:checked={retirer} class="mt-1" />
           <span>Retirer aussi le séjour du {dateCourte(retirable.du)} (chambre {retirable.chambre}){retirable.noms?.length > 1 ? ` — et ses autres invités : ${retirable.noms.join(', ')}` : ''},
-            même passé. Une fiche qui garde un journal approuvé n'est jamais supprimée.</span>
+            même passé. Une fiche qui garde une publication approuvée n'est jamais supprimée.</span>
         </label>
       {:else}
-        <p class="mt-2 text-xs text-muted-foreground">Le séjour du {dateCourte(retirable.du)} reste : {retirable.raison}.</p>
+        <p class="mt-2 text-petit text-muted-foreground">Le séjour du {dateCourte(retirable.du)} reste : {retirable.raison}.</p>
       {/if}
     {/if}
     {#if erreur}<p class="mt-2 text-destructive" role="alert">{erreur}</p>{/if}
-    <div class="mt-3 flex flex-wrap gap-2">
-      <Button size="sm" variant="destructive" onclick={supprimer} disabled={attente}>{attente ? 'Suppression…' : 'Oui, supprimer'}</Button>
-      <Button size="sm" variant="outline" onclick={() => { ouvert = false }} disabled={attente}>Annuler</Button>
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <BoutonMaintenu forme="bouton" nom="Supprimer" disabled={attente} onconfirme={supprimer} />
+      <Button variant="outline" onclick={() => { ouvert = false }} disabled={attente}>Annuler</Button>
+      {#if attente}<span class="text-petit text-muted-foreground" role="status">Suppression…</span>{/if}
     </div>
   </div>
 {/if}

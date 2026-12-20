@@ -4,7 +4,7 @@ Si l'anniversaire de l'invité tombe pendant le séjour, ou 1 à 14 jours avant 
 le départ, Gazette le signale et propose trois phrases pour le souhaiter. L'âge en chiffres n'apparaît jamais."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 ECART = 14
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]

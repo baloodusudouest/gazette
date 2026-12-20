@@ -20,9 +20,12 @@ Usage (dans une appli) :
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
+import re
+import socket
 import threading
 import time
 import urllib.error
@@ -34,16 +37,48 @@ from pathlib import Path
 
 log = logging.getLogger("maison.paperless")
 
-VERSION = "0.12.4"            # version du socle d'où vient ce fichier
+VERSION_SOCLE = "0.17.1"      # version du socle d'où vient ce fichier ; écrite par tools/diffuser_maison.py
+VERSION = VERSION_SOCLE       # ancien nom, gardé
 VERSION_API = 10              # relevée par la sonde du 21/11/2026 (Paperless-ngx 3.5.1)
 DELAI_S = 10.0                # délai d'une requête
+TITRE_MAX_OCTETS = 100        # socle 0.14.1 : le titre devient le nom des fichiers ; dans le dossier chiffré du NAS un nom
+                              # tient en ~143 octets et la vignette de l'export ajoute « AAAA-MM-JJ » et « -thumbnail.webp »
 ATTENTE_RETROUVER_S = 120     # après un envoi : recherche du titre toutes les 10 s, 2 min au plus dans le même tour
 INTERVALLE_RETROUVER_S = 10
 REESSAI_S = 600               # un échec réseau : nouvel essai au plus tôt 10 min après
 INTROUVABLE_APRES_S = 1800    # envoi parti mais titre toujours introuvable après 30 min : « à vérifier », jamais renvoyé
 SIGNALER_APRES_S = 86400      # en attente depuis plus de 24 h : signalé dans la fiche « Connexion »
 ETATS = ("attente", "parti", "range", "a_verifier", "abandon")
+# socle 0.16.0 (revue d'Ultron du 19/12/2026, chantier « papiers dans Paperless seulement ») :
+DELAI_ENVOI_S = 120.0         # l'envoi d'un gros fichier pendant l'OCR du NAS dépasse 10 s : sinon faux échec puis doublon
+RECHERCHE_A_VERIFIER_S = 3600 # « à vérifier » est encore cherché (titre, puis empreinte) une fois par heure, jamais renvoyé
+REFUS_REESSAYABLES = (408, 429)   # tout autre 4xx à l'envoi est un refus définitif (type de fichier, champ) : pas de boucle
 
+
+
+def borner_titre(titre: str, max_octets: int = TITRE_MAX_OCTETS) -> str:
+    """socle 0.14.1 (repris de Gazette 0.31.7) : titre d'au plus `max_octets` octets UTF-8.
+
+    Un titre trop long bloque l'export de la nuit (« File name too long », panne du 29/11/2026) et peut bloquer le
+    rangement de l'original. On garde la fin après le dernier « — » (c'est elle qui rend le titre unique : « Dîme ab12cd »,
+    date du numéro…) et on raccourcit le début, marqué par « … ». Sans « — » utilisable, on coupe la fin. Un titre déjà
+    court est rendu tel quel (appliquer deux fois ne change rien). Jamais de caractère coupé en deux."""
+    titre = titre or ""
+    if len(titre.encode("utf-8")) <= max_octets:
+        return titre
+    titre = " ".join(titre.split())
+
+    def couper(texte: str, octets: int) -> str:
+        return texte.encode("utf-8")[:max(octets, 0)].decode("utf-8", "ignore").rstrip(" —-·,;:")
+
+    sep = " — "
+    if sep in titre:
+        tete, queue = titre.rsplit(sep, 1)
+        suffixe = sep + queue
+        place = max_octets - len(suffixe.encode("utf-8")) - len("…".encode("utf-8"))
+        if tete and place >= 12:
+            return couper(tete, place) + "…" + suffixe
+    return couper(titre, max_octets - len("…".encode("utf-8"))) + "…"
 
 class ErreurPaperless(Exception):
     """Réponse inattendue de Paperless (code HTTP et court message, jamais de jeton)."""
@@ -51,10 +86,82 @@ class ErreurPaperless(Exception):
     def __init__(self, code: int, message: str = ""):
         super().__init__(f"Paperless a répondu {code}" + (f" : {message}" if message else ""))
         self.code = code
+        self.message = message
 
 
 def maintenant() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def message_erreur(contenu: bytes | None, limite: int = 200) -> str:
+    """socle 0.16.0 : tout le message d'erreur de Paperless, aplati. Avant : seulement `detail`, et un refus de
+    validation (`{"document": ["…"]}`) donnait un message vide — les « 3 en erreur » muets du 19/12/2026."""
+    try:
+        d = json.loads(contenu or b"null")
+    except ValueError:
+        return (contenu or b"").decode("utf-8", "replace").strip()[:limite]
+
+    def aplatir(v, cle=""):
+        if isinstance(v, dict):
+            for k, w in v.items():
+                yield from aplatir(w, "" if k in ("detail", "non_field_errors", "error") else k)
+        elif isinstance(v, list):
+            for w in v:
+                yield from aplatir(w, cle)
+        elif v not in (None, ""):
+            yield f"{cle} : {v}" if cle else str(v)
+
+    return " ; ".join(aplatir(d))[:limite]
+
+
+def md5(octets: bytes) -> str:
+    """Empreinte MD5 : celle que Paperless garde de l'original (`checksum`, `original_checksum`)."""
+    return hashlib.md5(octets).hexdigest()                 # noqa: S324 — empreinte d'identité, pas de sécurité
+
+
+def nom_ascii(nom: str | None, defaut: str = "document.pdf") -> str:
+    """socle 0.16.0 : nom de fichier sûr pour le multipart (lettres, chiffres, . _ -), au plus 60 caractères. Le vrai
+    nom ne passe que dans le titre (borné). Guillemets, retours à la ligne et accents cassaient l'envoi."""
+    import unicodedata
+    n = unicodedata.normalize("NFKD", nom or "").encode("ascii", "ignore").decode()
+    n = re.sub(r"[^A-Za-z0-9._-]+", "-", n).strip("-.")
+    if not n:
+        return defaut
+    base, _, ext = n.rpartition(".")
+    if base and ext and len(ext) <= 5:
+        return base[:54].strip("-.") + "." + ext.lower()
+    return n[:60]
+
+
+def type_mime(octets: bytes) -> str:
+    """Type annoncé à Paperless d'après les premiers octets (avant : toujours application/pdf)."""
+    tete = octets[:12]
+    if tete.startswith(b"%PDF"):
+        return "application/pdf"
+    if tete.startswith(b"\x89PNG"):
+        return "image/png"
+    if tete.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if tete[:4] in (b"II*\x00", b"MM\x00*"):
+        return "image/tiff"
+    if tete[:4] == b"RIFF" and octets[8:12] == b"WEBP":
+        return "image/webp"
+    if tete[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return "application/octet-stream"
+
+
+def accepte_par_paperless(octets: bytes) -> bool:
+    """Paperless sans Tika ni Gotenberg n'avale que PDF et images : à contrôler AVANT de mettre en file
+    (un .docx, un .zip ou un .xlsx serait refusé — revue d'Ultron, B1 et B2)."""
+    return type_mime(octets) != "application/octet-stream"
+
+
+def _connexion_refusee(exc: BaseException) -> bool:
+    """Vrai si l'envoi n'a certainement pas atteint Paperless (refusé, nom introuvable) : on peut réessayer.
+    Un délai dépassé ou une coupure en cours d'envoi : issue inconnue, jamais renvoyé à l'aveugle."""
+    raison = getattr(exc, "reason", exc)
+    return isinstance(raison, (ConnectionRefusedError, socket.gaierror)) or "faux réseau en panne" in str(exc)
 
 
 def _vrai(v) -> bool:
@@ -98,7 +205,8 @@ class Paperless:
         return _vrai(self._lecture_seule)
 
     # ---------------------------------------------------------------- requêtes
-    def _appel(self, methode: str, chemin: str, *, corps=None, multipart=None, brut: bool = False):
+    def _appel(self, methode: str, chemin: str, *, corps=None, multipart=None, brut: bool = False,
+               delai: float | None = None):
         if not self.regle:
             raise ErreurPaperless(0, "pas relié (adresse ou jeton absent)")
         entetes = {"Authorization": f"Token {self.jeton}", "Accept": f"application/json; version={VERSION_API}",
@@ -108,9 +216,9 @@ class Paperless:
             limite = "----maison" + uuid.uuid4().hex
             morceaux = []
             for nom, valeur in multipart:
-                if isinstance(valeur, tuple):            # (nom_fichier, octets)
+                if isinstance(valeur, tuple):            # (nom_fichier, octets) ; 0.16.0 : nom sûr, type réel
                     morceaux.append(f'--{limite}\r\nContent-Disposition: form-data; name="{nom}"; '
-                                    f'filename="{valeur[0]}"\r\nContent-Type: application/pdf\r\n\r\n'.encode()
+                                    f'filename="{nom_ascii(valeur[0])}"\r\nContent-Type: {type_mime(valeur[1])}\r\n\r\n'.encode()
                                     + valeur[1] + b"\r\n")
                 else:
                     morceaux.append(f'--{limite}\r\nContent-Disposition: form-data; name="{nom}"\r\n\r\n'
@@ -121,18 +229,12 @@ class Paperless:
         elif corps is not None:
             donnees = json.dumps(corps).encode()
             entetes["Content-Type"] = "application/json"
-        code, tetes, contenu = self.transport(methode, self.url + chemin, entetes, donnees, self.delai)
+        code, tetes, contenu = self.transport(methode, self.url + chemin, entetes, donnees, delai or self.delai)
         version = {k.lower(): v for k, v in (tetes or {}).items()}.get("x-version")
         if version:
             self.version_vue = version
         if not 200 <= code < 300:
-            message = ""
-            try:
-                d = json.loads(contenu or b"null")
-                message = d.get("detail", "") if isinstance(d, dict) else ""
-            except ValueError:
-                pass
-            raise ErreurPaperless(code, str(message)[:120])
+            raise ErreurPaperless(code, message_erreur(contenu))
         if brut:
             return contenu
         return json.loads(contenu) if contenu else None
@@ -195,7 +297,7 @@ class Paperless:
         for e in etiquettes or []:
             champs.append(("tags", str(e)))
         champs.append(("document", (nom_fichier or "document.pdf", pdf)))
-        self._appel("POST", "/api/documents/post_document/", multipart=champs)
+        self._appel("POST", "/api/documents/post_document/", multipart=champs, delai=max(self.delai, DELAI_ENVOI_S))
 
     def modifier(self, doc_id: int, type_id: int | None, etiquettes: list[int]) -> None:
         """Type et étiquettes d'un document déjà rangé ; les étiquettes déjà posées sont gardées."""
@@ -208,6 +310,32 @@ class Paperless:
             corps["document_type"] = type_id
         if tags != sorted(d.get("tags") or []) or (type_id and type_id != d.get("document_type")):
             self._appel("PATCH", f"/api/documents/{int(doc_id)}/", corps=corps)
+
+    # ---------------------------------------------------------------- empreintes et droits (socle 0.16.0)
+    def chercher_empreinte(self, empreinte: str) -> int | None:
+        """Numéro du document (visible par ce compte) dont l'original a cette empreinte MD5, sinon None. Sert à ne
+        jamais renvoyer un fichier déjà là (délai dépassé, redémarrage) et à relier à nouveau après une restauration."""
+        if not empreinte:
+            return None
+        d = self._appel("GET", f"/api/documents/?checksum__iexact={self._q(empreinte)}&page_size=5&fields=id")
+        ids = [o["id"] for o in (d or {}).get("results", [])]
+        return ids[0] if ids else None
+
+    def empreinte_originale(self, doc_id: int) -> str | None:
+        """MD5 de l'original gardé par Paperless (`/metadata/`, champ `original_checksum`)."""
+        d = self._appel("GET", f"/api/documents/{int(doc_id)}/metadata/") or {}
+        return d.get("original_checksum") or None
+
+    def droits(self) -> set[str]:
+        """Droits du compte de l'appli (`/api/ui_settings/`, liste `permissions`, ex. « change_document »)."""
+        d = self._appel("GET", "/api/ui_settings/") or {}
+        return {str(p).split(".")[-1] for p in d.get("permissions") or []}
+
+    def droits_manquants(self, attendus) -> list[str]:
+        """Droits attendus par l'appli et absents de son compte (panne du 19/12/2026 : `dime` sans
+        « change_document », chaque complément d'étiquette refusé sans bruit)."""
+        presents = self.droits()
+        return [a for a in attendus if a not in presents]
 
     def documents(self, etiquette_id: int, champs: str = "id,title,owner,created,added,modified,tags") -> list[dict]:
         """Tous les documents visibles portant cette étiquette (toutes les pages)."""
@@ -306,7 +434,9 @@ class FileEnvois:
     # ---------------------------------------------------------------- écriture
     def ajouter(self, *, cle: str, source: str, titre: str, type_nom: str | None = None, etiquettes=None,
                 date: str | None = None, nom_fichier: str | None = None) -> dict:
-        """Met un envoi en file. Une clé déjà connue n'est jamais remise (même rangée) : rend l'élément existant."""
+        """Met un envoi en file. Une clé déjà connue n'est jamais remise (même rangée) : rend l'élément existant.
+        socle 0.14.1 : le titre est borné à TITRE_MAX_OCTETS (voir borner_titre)."""
+        titre = borner_titre(titre)
         with self._verrou:
             liste = self._lire()
             for e in liste:
@@ -395,7 +525,7 @@ class FileEnvois:
         if not self.client.regle or self.client.lecture_seule:
             return bilan
         for e in self.elements():
-            if e.get("etat") not in ("attente", "parti") or self.horloge() < (e.get("prochain_essai") or 0):
+            if e.get("etat") not in ("attente", "parti", "a_verifier") or self.horloge() < (e.get("prochain_essai") or 0):
                 continue
             try:
                 if self._traiter(e):
@@ -419,21 +549,30 @@ class FileEnvois:
     def _retrouver(self, e: dict) -> bool:
         debut = self.horloge()
         while True:
-            doc = self.client.chercher_titre(e["titre"])
+            doc = self._deja_la(e)
             if doc:
                 return self._ranger(e, doc)
             if self.horloge() - debut >= ATTENTE_RETROUVER_S:
                 return False
             self.dormir(INTERVALLE_RETROUVER_S)
 
+    def _deja_la(self, e: dict) -> int | None:
+        """Le document est-il déjà dans Paperless ? Par le titre, puis (0.16.0) par l'empreinte de la source."""
+        doc = self.client.chercher_titre(e["titre"])
+        if not doc and e.get("md5"):
+            doc = self.client.chercher_empreinte(e["md5"])
+        return doc
+
     def _traiter(self, e: dict) -> bool:
-        if e.get("etat") == "parti":
-            # déjà parti : on cherche seulement ; jamais de renvoi
-            doc = self.client.chercher_titre(e["titre"])
+        if e.get("etat") in ("parti", "a_verifier"):
+            # déjà parti (ou issue inconnue) : on cherche seulement ; jamais de renvoi
+            doc = self._deja_la(e)
             if doc:
                 return self._ranger(e, doc)
-            if self.horloge() - (e.get("parti_t") or 0) > INTROUVABLE_APRES_S:
-                self._modifier(e["cle"], etat="a_verifier",
+            if e.get("etat") == "a_verifier":
+                self._modifier(e["cle"], prochain_essai=self.horloge() + RECHERCHE_A_VERIFIER_S)
+            elif self.horloge() - (e.get("parti_t") or 0) > INTROUVABLE_APRES_S:
+                self._modifier(e["cle"], etat="a_verifier", prochain_essai=self.horloge() + RECHERCHE_A_VERIFIER_S,
                                erreur="Envoyé, mais introuvable dans Paperless : à vérifier (rien n'est renvoyé).")
             else:
                 self._modifier(e["cle"], prochain_essai=self.horloge() + 60)
@@ -447,6 +586,18 @@ class FileEnvois:
         pdf = self.lire_source(e["source"])
         if not pdf:
             raise RuntimeError("source introuvable")
+        empreinte = md5(pdf)
+        if e.get("md5") != empreinte:
+            self._modifier(e["cle"], md5=empreinte)
+            e = dict(e, md5=empreinte)
+        # 0.16.0 : même fichier déjà rangé (autre titre, autre appli, envoi d'avant un redémarrage) : relié, pas renvoyé
+        doc = self.client.chercher_empreinte(empreinte)
+        if doc:
+            return self._ranger(e, doc)
+        if not accepte_par_paperless(pdf):
+            self._modifier(e["cle"], etat="abandon", refuse=True,
+                           erreur="Paperless n'accepte que les PDF et les images : fichier non envoyé.")
+            return False
         if self.completer:
             try:
                 e = {**e, **{k: v for k, v in (self.completer(e) or {}).items() if v}}
@@ -454,7 +605,23 @@ class FileEnvois:
                 log.warning("Paperless : complément avant envoi en échec (%s : %s)", type(ex).__name__, str(ex)[:160])
         type_id = self.client.type_document(e["type_nom"]) if e.get("type_nom") else None
         etiquettes = [i for i in (self.client.etiquette(n) for n in e.get("etiquettes") or []) if i]
-        self.client.envoyer_brut(pdf, e["nom_fichier"], e["titre"], e.get("date"), type_id, etiquettes)
+        try:
+            self.client.envoyer_brut(pdf, e["nom_fichier"], e["titre"], e.get("date"), type_id, etiquettes)
+        except ErreurPaperless as exc:
+            if 400 <= exc.code < 500 and exc.code not in REFUS_REESSAYABLES and exc.code not in (401, 403):
+                # refus définitif (type de fichier, champ) : noté avec le message de Paperless, jamais réessayé
+                self._modifier(e["cle"], etat="abandon", refuse=True, erreur=str(exc)[:200],
+                               essais=(e.get("essais") or 0) + 1)
+                return False
+            raise
+        except OSError as exc:
+            if _connexion_refusee(exc):
+                raise                                    # pas arrivé : réessayé plus tard
+            # délai dépassé ou coupure pendant l'envoi : il est peut-être arrivé ; on cherche, on ne renvoie pas
+            self._modifier(e["cle"], etat="parti", parti_le=maintenant(), parti_t=self.horloge(),
+                           essais=(e.get("essais") or 0) + 1, prochain_essai=self.horloge() + 60,
+                           erreur=f"Issue de l'envoi inconnue ({type(exc).__name__}) : recherche, sans renvoi.")
+            return False
         self._modifier(e["cle"], etat="parti", parti_le=maintenant(), parti_t=self.horloge(),
                        essais=(e.get("essais") or 0) + 1, erreur=None)
         e = dict(e, etat="parti")
@@ -480,4 +647,4 @@ def declarer_service(services, client: Paperless, file: FileEnvois | None, *, li
                      reglage=reglage,
                      derniere_ecriture=(lambda: file.resume()["dernier_range"]) if file is not None else None)
     return services
-# empreinte: 72c76b34e0b26de9
+# empreinte: 0f59975a81b5a08e

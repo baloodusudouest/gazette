@@ -10,10 +10,10 @@ from app import main
 
 RACINE = Path(__file__).resolve().parent.parent
 CLE = "cle-anneau-de-test-1234567890"
-IDS = ["wikipedia-fr", "wikipedia-en", "wikidata", "larousse", "home-assistant", "registre", "carnet", "immich", "ia-pc",
-       "douze-points", "sillage", "paperless"]
+IDS = ["wikipedia", "wikidata", "larousse", "home-assistant", "registre", "carnet", "immich", "ia-pc",
+       "douze-points", "sillage", "paperless", "banque-inspiration", "top5-culturel"]
 CHAMPS = {"id", "nom", "genre", "cible", "etat", "lit", "ecrit", "reglage", "detail", "verifie_le", "guide",
-          "derniere_ecriture", "gestes"}
+          "derniere_ecriture", "gestes", "contenu", "importe_le", "reglages"}
 
 
 def test_forme_du_contrat_3(client):
@@ -50,7 +50,7 @@ def test_verifier_inconnu_et_pas_relie(client):
 
 
 def test_copies_communes_non_retouchees():
-    assert maison.CONTRAT == 3 and maison.VERSION_SOCLE == "0.12.0"
+    assert maison.CONTRAT == 3 and maison.VERSION_SOCLE == "0.17.1"
     assert maison.empreinte_calculee() == maison.empreinte_ecrite()
     for nom in maison.FICHIERS_INTERFACE:
         ecrite, calculee = maison.empreinte_interface(RACINE / "frontend" / "src" / "lib" / "services" / nom)
@@ -77,7 +77,7 @@ def _fiche(c, sid):
 def test_etats_de_depart_et_reglages(client):
     connecter(client)
     etats = {s["id"]: (s["etat"], s["reglage"], s["genre"], s["cible"]) for s in client.get("/api/maison/services").json()["services"]}
-    assert etats["wikipedia-fr"][0] == "relie" and etats["larousse"][0] == "relie"
+    assert etats["wikipedia"][0] == "relie" and etats["larousse"][0] == "relie"
     assert etats["home-assistant"][0] == "relie"                      # jeton HA des tests
     assert etats["ia-pc"] == ("pas_relie", "GAZETTE_OLLAMA_URL", "exterieur", None)
     assert etats["immich"] == ("pas_relie", "GAZETTE_IMMICH_URL et GAZETTE_IMMICH_CLE", "exterieur", None)
@@ -91,7 +91,7 @@ def test_etats_de_depart_et_reglages(client):
 def test_sources_web_lecture_coupee_et_pages_gardees(client):
     """Les tests ne lisent pas le réseau : « Vérifier » dit « lecture coupée » ; le guide garde « N pages gardées »."""
     connecter(client)
-    f = client.post("/api/maison/services/wikipedia-fr/verifier").json()
+    f = client.post("/api/maison/services/wikipedia/verifier").json()
     assert f["etat"] == "ne_repond_pas" and f["detail"] == "lecture coupée" and f["verifie_le"]
     reglages = {r["nom"]: r["valeur"] for r in f["guide"]["reglages"]}
     assert reglages["Pages gardées"].startswith("5 ")                  # pages de test du client

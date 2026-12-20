@@ -167,7 +167,7 @@ def rendre(texte: str, prenom: str, genre: str, chez: str) -> str | None:
         return None
     valeurs = {"prenom": prenom or "notre invité", "salut": salut(genre, prenom or ""), "chez": chez or "à la maison",
                "il": "elle" if genre == "femme" else "il", "e": "e" if genre == "femme" else ""}
-    # 0.25.1 : élision devant le prénom (« qu'{prenom} » → « que Paul » ou « qu'Océane », pareil pour « de / d' »)
+    # 0.25.1 : élision devant le prénom (« qu'{prenom} » → « que Paul » ou « qu'Aurore », pareil pour « de / d' »)
     voyelle = bool(re.match(r"[aeiouyhàâäéèêëîïôöûüœ]", (prenom or "n").lower()))
     texte = re.sub(r"\b([Qq]u|[Dd])(?:e |'|’)(?=\{prenom\})", lambda m: m.group(1) + ("'" if voyelle else "e "), texte)
     sortie = re.sub(r"\{(prenom|salut|chez|il|e)\}", lambda m: valeurs[m.group(1)], texte)

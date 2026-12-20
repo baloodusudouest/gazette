@@ -11,21 +11,25 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import hashlib
 import hmac
 import json
 import logging
 import queue
 import re
+import sqlite3
 import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
-from . import __version__, anniversaire, code_barres, culture, journal, maison, recidive as R, rendu, rendu_recidive
+from . import __version__, anniversaire, code_barres, culture, maison, publication, recidive as R, rendu, rendu_recidive
+from . import journal as historique
 from . import douze_points as DP, eurovision as EV, rendu_eurovision
 from . import fiche as FI
 from .carnet import Carnet, ErreurFiche
@@ -69,7 +73,7 @@ def _preparer(pid: int) -> None:
         r = preparer(ETAT["sources"], date.fromisoformat(p["naissance"]), p["pays"])
     except Exception as ex:  # noqa: BLE001 — l'erreur est montrée dans À traiter
         base.maj_livret(pid, etat="a_preparer", erreur=f"{type(ex).__name__} : {ex}"[:300])
-        base.noter("erreur", pid, str(ex)[:200])
+        _noter("erreur", f"La préparation de la Gazette de {p['nom']} a échoué.", detail=f"{type(ex).__name__} : {ex}")
         return
     ancien = base.livret(pid) or {}
     contenu = r["contenu"]
@@ -88,7 +92,8 @@ def _preparer(pid: int) -> None:
     base.maj_livret(pid, etat="a_preparer" if vide else "a_relire", contenu=contenu, propositions=r["propositions"],
                     prepare_le=maintenant(), approuve_le="",
                     erreur=("Aucune source lisible : " + "; ".join(r["notes"])[:250]) if vide else "")
-    base.noter("preparation", pid, ", ".join(r["sources"]))
+    _noter("preparation", f"Gazette de {p['nom']} préparée" + (" : aucune source lisible." if vide else "."),
+           detail="Sources lues : " + (", ".join(r["sources"]) or "aucune"))
     if not (base.livret(pid) or {}).get("photos_choix"):      # 0.13 : 6 photos d'Immich au choix pour la page 4
         _chercher_photos_gazette(pid, p)
 
@@ -156,10 +161,11 @@ def _ouvrier() -> None:
         except Exception as ex:  # noqa: BLE001 — 0.20.4 : une tâche ratée ne tue plus l'ouvrier
             try:
                 if isinstance(tache, tuple):
-                    ETAT["base"].noter("erreur", None, f"Récidive {tache[1]} : {type(ex).__name__} : {ex}"[:200])
+                    _noter("erreur", f"La préparation de La Récidive de {_nom(ETAT['base'].recidive(tache[1])['personne_id'] if ETAT['base'].recidive(tache[1]) else None)} a échoué.",
+                           detail=f"{type(ex).__name__} : {ex}")
                 else:
                     ETAT["base"].maj_livret(tache, etat="a_preparer", erreur=f"{type(ex).__name__} : {ex}"[:300])
-                    ETAT["base"].noter("erreur", tache, f"préparation : {type(ex).__name__} : {ex}"[:200])
+                    _noter("erreur", f"La préparation de la Gazette de {_nom(tache)} a échoué.", detail=f"{type(ex).__name__} : {ex}")
             except Exception as ex2:  # noqa: BLE001 — même la note ne doit pas arrêter la file
                 log.warning("Préparation : erreur non notée en base (%s : %s ; note : %s)", type(ex).__name__, ex, type(ex2).__name__)
         finally:
@@ -301,8 +307,8 @@ def _consommer_choix(p: dict, du: str, numero: int, avec_pivot: bool = True) -> 
     base.poser_choix(cid, None, None)
     if avec_pivot and du:
         base.poser_pivot(p["id"], du, numero)
-    base.noter("numero", p["id"], f"numéro choisi ({'Gazette' if ch['journal'] == 'gazette' else 'N° ' + str(ch['numero'])}) "
-                                  f"retiré à la parution : le compte repart du numéro paru ({numero})")
+    _noter("numero", f"Numéro choisi pour {p['nom']} ({'Gazette' if ch['journal'] == 'gazette' else 'N° ' + str(ch['numero'])}) "
+                      f"retiré à la parution : le compte repart du numéro paru ({numero}).")
 
 
 def _rafraichir_numeros(pid: int, sauf: str = "") -> None:
@@ -336,7 +342,7 @@ def _edition_du_sejour(pid: int, du: str) -> dict | None:
     if not ed:
         rid = base.creer_recidive(pid, du, n)
         base.maj_recidive(rid, precedent=prec)
-        base.noter("recidive", pid, f"N° {n}, séjour du {du}")
+        _noter("recidive", f"La Récidive N° {n} de {p['nom']} créée pour le séjour du {_dc(du)}.")
         demander_recidive(rid)
         return base.recidive(rid)
     if ed["numero"] != n or (ed["precedent"] or None) != prec:
@@ -375,7 +381,7 @@ def _preparer_recidive(rid: int, completer: bool = False) -> None:
 
     def echec(message: str) -> None:
         base.maj_recidive(rid, etat="a_preparer", erreur=message[:300], genre=genre or "", immich_id=immich_id or "")
-        base.noter("erreur", p["id"], f"La Récidive : {message}"[:200])
+        _noter("erreur", f"La préparation de La Récidive de {p['nom']} a échoué.", detail=message)
 
     immich: Immich = ETAT["immich"]
     if not immich.actif:
@@ -413,14 +419,14 @@ def _preparer_recidive(rid: int, completer: bool = False) -> None:
     except Exception as ex:  # noqa: BLE001
         log.info("Nouveautés de Sillage non lues : %s", ex)
     vide = not any(not x.get("retiree") for x in choix["photos"])
-    accroche = ed["accroche"] if (completer and ed["accroche"]) else R.accroche(genre or "", _prenom(p), _journal())
+    accroche = ed["accroche"] if (completer and ed["accroche"]) else R.accroche(genre or "", _prenom(p), _publication())
     base.maj_recidive(rid, etat="vide" if vide else "a_relire", photos=choix["photos"], trouvees=choix["trouvees"],
                       manque_scandale=choix["manque_scandale"], tag_absent=choix["tag_absent"], genre=genre or "",
                       immich_id=immich_id,
                       accroche=accroche, precedent=prec, prepare_le=maintenant(), approuve_le="", erreur="",
                       souvenirs=[souvenirs] if souvenirs["lignes"] else [])
-    base.noter("recidive", p["id"], "aucune photo dans la fenêtre : la Gazette sert" if vide
-               else f"{sum(1 for x in choix['photos'] if not x.get('retiree'))} photo(s)")
+    _noter("recidive", f"La Récidive de {p['nom']} préparée : " + ("aucune photo dans la fenêtre, la Gazette sert." if vide
+           else f"{sum(1 for x in choix['photos'] if not x.get('retiree'))} photo(s) retenue(s)."))
     if vide:                             # repli : le séjour garde la Gazette, qui doit être prête
         lv = base.livret(p["id"])
         if lv and lv["etat"] == "a_preparer" and not lv["erreur"]:
@@ -435,10 +441,29 @@ async def cycle(app: FastAPI):
     base = Base(chemin_base)
     ETAT.update(cfg=cfg, sessions=Sessions(APPLI, cfg.password, _lire_generation(cfg)), base=base,
                 file=queue.Queue(), en_file=set(), culture=culture.Culture(cfg.data))
+    # 0.37.0 : le Journal commun (journal.db) s'ouvre AVANT tout ce qui y écrit. Base illisible : l'appli démarre quand
+    # même (journal absent, routes en 503, aucun geste refusé).
+    ETAT["journal"] = app.state.journal = None
+    _ENREGISTREMENTS.clear()
+    try:
+        j = historique.Journal(cfg.data / "journal.db")
+        j.annuleur("reglage", _defaire_reglage)
+        j.annuleur("restauration", _defaire_reglage)
+        ETAT["journal"] = app.state.journal = j
+    except (OSError, sqlite3.Error) as exc:
+        log.warning("journal indisponible (%s)", maison.message_erreur(exc))
+    reprise = None
+    if ETAT["journal"] is not None:
+        if cfg.synchrone:
+            _reprendre_ancien_historique(base, ETAT["journal"])             # tests : tout est reprise avant la première requête
+        else:
+            reprise = asyncio.create_task(_reprendre_en_fond(base, ETAT["journal"]))     # le démarrage n'attend pas
     # 0.8 : réglages d'usage — reprise unique des anciennes variables pour une clé encore absente de la base
-    for cle in journal.reprendre(base):
-        base.noter("reglages", None, f"{journal.LIBELLES[cle]} repris de {journal.VARIABLES[cle]} (premier démarrage)")
-    larousse = journal.charger(base)["larousse"]
+    for cle in publication.reprendre(base):
+        _noter("reglage-repris", f"Réglage « {publication.LIBELLES[cle]} » repris de l'ancienne variable de la stack (premier démarrage).",
+               "automatique", detail=f"Variable lue une seule fois : {publication.VARIABLES[cle]}")
+    _corriger_coquille_ont(base)
+    larousse = publication.charger(base)["larousse"]
     ETAT.setdefault("sources", Sources(base, actives=cfg.sources_actives, larousse=larousse))
     ETAT["sources"].larousse_actif = larousse
     ETAT["carnet"] = Carnet(cfg.carnet_url, cfg.carnet_jeton, base, lire=ETAT.get("carnet_lire"),
@@ -458,6 +483,19 @@ async def cycle(app: FastAPI):
                                            dormir=ETAT.get("paperless_dormir") or time.sleep)
     maison.TACHES.declarer(TACHE_GAZETTE, type="demande")
     maison.TACHES.declarer(TACHE_RECIDIVE, type="demande")
+    # 0.37.0 : le dossier de données s'essaie d'abord (au démarrage puis toutes les heures) ; un refus fait échouer le tour
+    # de la tâche, jamais le démarrage
+    maison.TACHES.declarer(TACHE_DONNEES, PERIODE_DONNEES_S)
+    try:
+        with maison.TACHES.tour(TACHE_DONNEES):
+            verifier_donnees()
+    except OSError:
+        pass                              # déjà dit : ETAT["donnees_ecriture"] vaut False, la tâche est en erreur
+    taches_fond = [asyncio.create_task(surveiller_donnees())]
+    if reprise:
+        taches_fond.append(reprise)
+    if ETAT["journal"] is not None:
+        taches_fond.append(asyncio.create_task(ETAT["journal"].planifier_purge()))
     ouvrier = threading.Thread(target=_ouvrier, daemon=True, name="preparation")
     ouvrier.start()
     # 0.21 : copie cohérente de gazette.db chaque nuit (heure de Paris, maison.HEURES_COPIE) vers <data>/copies
@@ -478,6 +516,9 @@ async def cycle(app: FastAPI):
     copie.cancel()                        # arrêt propre de la boucle de copie
     with contextlib.suppress(asyncio.CancelledError):
         await copie
+    for tache in taches_fond:
+        tache.cancel()
+    await asyncio.gather(*taches_fond, return_exceptions=True)
     if envois:
         envois.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -511,6 +552,12 @@ def _manque(texte: str) -> None:
 @app.middleware("http")
 async def garde(request: Request, appel):
     chemin = request.url.path
+    if chemin.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS") and chemin != "/api/connexion":
+        # 0.37.0 : toute écriture venue d'un autre site est refusée, quelle que soit la route (session par cookie)
+        try:
+            _origine_permise(request)
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
     if chemin.startswith("/ha/"):
         jeton = ETAT["cfg"].jeton_ha
         if not jeton or not hmac.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {jeton}".encode()):
@@ -520,10 +567,13 @@ async def garde(request: Request, appel):
         return JSONResponse({"detail": "Connexion nécessaire."}, status_code=401)
     manques: list[str] = []
     jeton_manques = _MANQUES.set(manques)       # 0.31.5 : ce que le filtre des sujets interdits n'a pas pu lire
+    # 0.37.0 : d'où vient le geste, pour le Journal : l'écran (/api/…), ou une autre appli (/ha, /registre, /externe)
+    jeton_origine = _ORIGINE.set("externe" if chemin.startswith(("/ha/", "/registre/", "/externe/")) else "ecran")
     try:
         reponse = await appel(request)
     finally:
         _MANQUES.reset(jeton_manques)
+        _ORIGINE.reset(jeton_origine)
     if chemin.startswith(("/api/", "/ha/", "/externe/")):
         reponse.headers["Cache-Control"] = "no-store"
     if manques:
@@ -547,6 +597,106 @@ async def _lecture_seule(_: Request, exc: LectureSeule):
     return JSONResponse({"detail": str(exc)}, status_code=409)
 
 
+def _origine_permise(request: Request) -> None:
+    """Origin / Sec-Fetch-Site ne doivent pas montrer un autre site (appliqué par la garde à toute écriture sous /api/,
+    sauf /api/connexion). Sec-Fetch-Site est posé par le navigateur lui-même : fiable même derrière Tailscale Serve ou un
+    relais qui réécrit Host. Sans lui (vieux navigateur, programme), on compare Origin et Host."""
+    site = request.headers.get("sec-fetch-site")
+    if site:
+        if site not in ("same-origin", "none"):
+            raise HTTPException(403, "Demande venue d'un autre site : refusée.")
+        return
+    origine = request.headers.get("origin")
+    if origine:
+        hote = origine.split("://", 1)[-1].split("/", 1)[0]
+        if hote != request.headers.get("host"):
+            raise HTTPException(403, "Demande venue d'un autre site : refusée.")
+
+
+# ================================================================ dossier de données (0.37.0)
+
+def _essai_ecriture(dossier) -> str:
+    """Écrit un fichier d'essai puis l'efface. « ok » ; « ecriture » : l'écriture est refusée (volume plein, en lecture
+    seule, parti) ; « effacement » : l'écriture passe mais le fichier d'essai ne s'efface pas (le dossier reste utilisable)."""
+    essai = dossier / ".essai-ecriture"
+    try:
+        essai.write_text("ok")
+    except OSError:
+        return "ecriture"
+    try:
+        essai.unlink()
+    except OSError:
+        return "effacement"
+    return "ok"
+
+
+def _inscriptible(dossier) -> bool:
+    resultat = _essai_ecriture(dossier)
+    if resultat == "effacement":
+        log.warning("le dossier de données accepte l'écriture mais pas l'effacement du fichier d'essai")
+    return resultat != "ecriture"
+
+
+TACHE_DONNEES = "ecriture-du-dossier"
+PERIODE_DONNEES_S = 3600
+ID_TUILE_DONNEES = "donnees"
+
+
+def verifier_donnees() -> bool:
+    """Essaie d'écrire dans le dossier de données (fichier d'essai créé puis retiré) et garde le résultat dans ETAT.
+    Au démarrage, puis toutes les heures (tâche « ecriture-du-dossier »). Un refus devient une tuile « À traiter », ET
+    le tour échoue (OSError) : la tâche passe en erreur dans /health. Un fichier d'essai qui ne s'efface pas n'est pas
+    un refus d'écriture (avertissement seulement)."""
+    cfg = ETAT.get("cfg")
+    if cfg is None:
+        return False
+    avant = ETAT.get("donnees_ecriture")
+    ok = _inscriptible(cfg.data)
+    ETAT["donnees_ecriture"] = ok
+    if avant is not ok:
+        A_TRAITER.oublier()                  # l'« À traiter » se recalcule à la prochaine lecture
+    if not ok:
+        log.warning("le dossier de données refuse l'écriture")
+        raise OSError("le dossier de données refuse l'écriture")
+    return ok
+
+
+async def surveiller_donnees(dormir=asyncio.sleep, tours: int | None = None) -> None:
+    """Boucle d'une heure (tâche régulière du registre TACHES) ; `dormir` et `tours` servent aux tests."""
+    fait = 0
+    while tours is None or fait < tours:
+        await dormir(PERIODE_DONNEES_S)
+        try:
+            async with maison.TACHES.tour_async(TACHE_DONNEES):
+                await asyncio.to_thread(verifier_donnees)
+        except Exception as exc:                                  # noqa: BLE001 — la boucle ne meurt pas
+            log.warning("essai d'écriture du dossier de données raté (%s)", maison.message_erreur(exc))
+        fait += 1
+
+
+@app.get("/api/etat")
+def etat_donnees():
+    """0.37.0 : {donnees_ecriture, lecture_seule, origine_lecture_seule}. `donnees_ecriture` faux : le dossier de données
+    refuse l'écriture (tuile « À traiter » `donnees`)."""
+    cfg: Config = ETAT["cfg"]
+    return {"donnees_ecriture": bool(ETAT.get("donnees_ecriture")), "lecture_seule": cfg.lecture_seule,
+            "origine_lecture_seule": _origine_lecture_seule()}
+
+
+# ================================================================ journal des versions (0.37.0)
+
+CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"    # dans l'image : /app/CHANGELOG.md (Dockerfile)
+
+
+@app.get("/api/changelog")
+def changelog():
+    """Les 10 dernières versions (Markdown brut, jamais d'HTML) : {"version", "versions": [{version, date, titre, texte}]}."""
+    cfg: Config = ETAT["cfg"]
+    return {"version": __version__, "versions": maison.lire_changelog(cfg.changelog or CHANGELOG, 10)}
+
+
+
+
 CAPACITES = ["repris", "test"]     # 0.34 : contrat Registre 0.7 § 2 — Registre n'annonce `repris` ou `test` qu'à qui les annonce
 
 
@@ -566,6 +716,194 @@ def sante(request: Request):
                 "a_traiter": garde[1], **taches}
     except Exception:  # noqa: BLE001 — la santé répond même si la base est occupée
         return {"ok": True, "version": __version__, "capacites": CAPACITES, **taches}
+
+
+# ================================================================ Journal commun (0.37.0, charte § 11)
+# Un seul historique, `journal.db`, routes du socle (GET /api/journal, POST /api/journal/{id}/annuler…). Une ligne par
+# chose faite, en phrase française complète. Origine : « ecran » (un geste de l'écran), « automatique » (la file de
+# préparation, la boucle de la nuit, les essais horaires), « externe » (Registre, Home Assistant, l'Anneau : /registre,
+# /ha, /externe). L'origine vient de l'adresse de la requête (la garde pose _ORIGINE) ; hors requête : « automatique ».
+# Jamais de secret dans une ligne. Seuls les réglages des publications et leur restauration sont annulables.
+
+_ORIGINE: contextvars.ContextVar[str] = contextvars.ContextVar("gazette_origine", default="automatique")
+_VERROU_REGLAGES = threading.Lock()
+_MODES_PDF = {"impose": "d'impression", "lecture": "de lecture"}
+_NOMS_ACTIONS_IA = {"titres": "titres", "raccourcir": "textes raccourcis", "journal": "réécriture façon presse",
+                    "traduire": "traduction", "mot": "mot des hôtes"}
+
+
+def _noter(quoi: str, phrase: str, origine: str | None = None, service: str | None = None, avant: dict | None = None,
+           apres: dict | None = None, annulable: bool = False, detail: str | None = None):
+    """Écrit au Journal commun ; rend le numéro de la ligne (None si le journal est absent ou en panne : une panne du
+    journal n'empêche jamais le geste, il est déjà fait)."""
+    j = ETAT.get("journal")
+    if j is None:
+        return None
+    try:
+        return j.ecrire(quoi, phrase, origine or _ORIGINE.get(), service, avant=avant, apres=apres, annulable=annulable,
+                        detail=detail)
+    except Exception as exc:                                       # noqa: BLE001
+        log.warning("geste fait, mais non noté au journal (%s)", maison.message_erreur(exc))
+        return None
+
+
+def _dc(iso: str) -> str:
+    """Date courte de la charte (« 20 déc. 2026 ») pour une phrase du Journal."""
+    try:
+        return historique.date_courte(iso)
+    except ValueError:
+        return str(iso)
+
+
+def _dh(iso) -> str:
+    """Date et heure de la charte (« 20 déc. 2026 à 14:03 ») pour une fiche ou un guide de Connexion, jamais la forme
+    machine (« 2026-12-20T14:03 »). Illisible : le texte tel quel."""
+    t = str(iso or "")
+    try:
+        d = historique.date_courte(t)
+    except ValueError:
+        return t
+    return f"{d} à {t[11:16]}" if re.match(r"\d{2}:\d{2}", t[11:16]) else d
+
+
+def _nom(pid) -> str:
+    p = ETAT["base"].personne(pid) if pid else None
+    return (p or {}).get("nom") or "une personne"
+
+
+_ENREGISTREMENTS: dict[str, float] = {}
+
+
+def _noter_enregistrement(publication_: str, repasse: bool) -> None:
+    """« Enregistrer » une publication : une ligne (au plus une par minute pour la même : l'écran enregistre aussi en
+    quittant la page) ; une publication approuvée que l'on modifie perd son approbation, ce que dit une ligne à part."""
+    if repasse:
+        _noter("desapprobation", f"{publication_} : approbation retirée, à relire de nouveau (modifiée après coup).")
+    maintenant_ = time.monotonic()
+    if maintenant_ - _ENREGISTREMENTS.get(publication_, -1e9) >= 60:
+        _ENREGISTREMENTS[publication_] = maintenant_
+        _noter("enregistrement", f"{publication_} : modifications enregistrées.")
+
+
+def _defaire_reglage(avant, apres) -> None:
+    """Annuleur du Journal (réglages des publications et restauration) : remet les anciennes valeurs SEULEMENT si les
+    valeurs actuelles sont encore celles de la ligne (vérifié et écrit sous le même verrou que les changements). Permis en
+    lecture seule : les réglages sont internes à l'appli (charte § 8)."""
+    avant, apres = avant or {}, apres or {}
+    with _VERROU_REGLAGES:
+        actuel = _publication()
+        if not apres or any(actuel.get(k) != v for k, v in apres.items()):
+            raise historique.PlusAnnulable("Ce réglage a changé depuis : rien n'a été remis.")
+        try:
+            j = publication.valider(avant, actuel)
+        except ValueError as exc:
+            raise historique.PlusAnnulable(f"Ce réglage ne peut plus être remis : {exc}") from exc
+        publication.enregistrer(ETAT["base"], j)
+        if "sources" in ETAT:
+            ETAT["sources"].larousse_actif = j["larousse"]
+
+
+_PHRASES_ANCIENNES = {
+    # geste de l'ancienne table → (début de phrase, service ou None)
+    "erreur": ("Erreur", None), "preparation": ("Préparation d'une Gazette", None), "numero": ("Numéro choisi", "registre"),
+    "recidive": ("La Récidive", None), "reglages": ("Réglages des publications", None), "fiche": ("Fiche", None),
+    "ia": ("IA du PC", "ia-pc"), "approuver": ("Approbation", None), "banque": ("Banque d'inspiration", None),
+    "sejour": ("Séjour", None), "livret": ("Gazette", None), "carnet": ("carnet", "carnet"), "essai": ("Essai", None),
+    "culture": ("Top 5 culturel", None), "paperless": ("Paperless", "paperless"),
+    "eurovision": ("Good Evening Europe!", "douze-points"), "registre": ("Registre", "registre"),
+}
+
+
+def _ligne_ancienne(r: dict) -> dict:
+    """Une ligne de l'ancienne table `journal` {id, le, geste, personne_id, detail, nom} → une ligne du Journal commun.
+    La phrase garde le geste, la personne et le détail d'avant ; le geste d'origine reste dans le détail replié."""
+    debut, service = _PHRASES_ANCIENNES.get(r["geste"], (str(r["geste"]).capitalize() or "Ancienne ligne", None))
+    texte = (r.get("detail") or "").strip()
+    phrase = debut + (f" ({r['nom']})" if r.get("nom") else "") + (f" : {texte}" if texte else "")
+    phrase = phrase if phrase.endswith((".", "!", "?")) else phrase + "."
+    return {"phrase": phrase, "le": r["le"], "origine": "ecran", "service": service,
+            "detail": f"Ancien historique de Gazette, geste « {r['geste']} »" + (f" : {texte}" if len(phrase) > 190 else "")}
+
+
+def _cles_migrees(j) -> set[str]:
+    """Les clés de reprise déjà posées dans journal.db (table `migrations` du module commun)."""
+    try:
+        c = sqlite3.connect(f"file:{j.chemin}?mode=ro", uri=True, timeout=5)
+        try:
+            return {r[0] for r in c.execute("SELECT cle FROM migrations")}
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return set()
+
+
+COQUILLE_ONT = ("Nos amis on des secrets", "Nos amis ont des secrets")
+MARQUE_COQUILLE_ONT = "corr_ont_0370"
+
+
+def _corriger_coquille_ont(base: Base) -> list[str]:
+    """0.37.0, correction ciblée et UNIQUE : si une accroche de La Récidive déjà enregistrée contient exactement
+    « Nos amis on des secrets », elle devient « … ont … » (une ligne annulable au Journal). La marque en base empêche tout
+    second passage : une accroche remise ainsi plus tard par Julien n'est plus jamais touchée. Rend les clés corrigées."""
+    if base.reglage(MARQUE_COQUILLE_ONT):
+        return []
+    base.poser_reglage(MARQUE_COQUILLE_ONT, maintenant())
+    with _VERROU_REGLAGES:
+        actuel = _publication()
+        corriges = {k: actuel[k].replace(COQUILLE_ONT[0], COQUILLE_ONT[1]) for k in ("r_accroche_femme", "r_accroche_homme", "r_accroche_autre")
+                    if COQUILLE_ONT[0] in str(actuel.get(k) or "")}
+        if not corriges:
+            return []
+        publication.enregistrer(base, {**actuel, **corriges})
+    _noter("reglage", "Faute corrigée dans l'accroche de La Récidive : « Nos amis on des secrets » devient « Nos amis ont des secrets ».",
+           "automatique", avant={k: actuel[k] for k in corriges}, apres=corriges, annulable=True)
+    return list(corriges)
+
+
+def _cle_reprise(r: dict) -> str:
+    """Clé stable d'une ancienne ligne : son numéro, son geste, sa date et son texte (empreinte). Une base restaurée en
+    arrière réutilise des numéros pour d'autres lignes : sans l'empreinte, celles-ci seraient prises pour déjà reprises."""
+    graine = "\x1f".join(str(r.get(k) or "") for k in ("id", "geste", "le", "personne_id", "detail"))
+    return f"gazette-{r['id']}-{hashlib.sha1(graine.encode()).hexdigest()[:12]}"
+
+
+def _lignes_a_reprendre(base: Base, j) -> list[dict]:
+    deja = _cles_migrees(j)
+    return [r for r in base.anciennes_lignes() if _cle_reprise(r) not in deja]
+
+
+def _reprendre_lot(j, lot: list[dict]) -> int:
+    return sum(j.migrer([_ligne_ancienne(r)], _cle_reprise(r)) for r in lot)
+
+
+TAILLE_LOT_REPRISE = 200
+
+
+def _reprendre_ancien_historique(base: Base, j) -> int:
+    """Reprise sans perte de l'ancienne table `journal` (S2), d'un seul tenant (tests, petites bases) : chaque ligne
+    entre au Journal commun, NON annulable et jamais purgée. Une clé stable PAR LIGNE (`_cle_reprise`, table `migrations`
+    du Journal), pas de marque globale : une base restaurée en arrière ou un journal refait se rattrape seul au démarrage
+    suivant, sans doublon. Toute erreur est notée, jamais bloquante. Rend le nombre de lignes reprises."""
+    try:
+        return _reprendre_lot(j, _lignes_a_reprendre(base, j))
+    except Exception as exc:                                       # noqa: BLE001
+        log.warning("reprise de l'ancien historique ratée (%s)", maison.message_erreur(exc))
+        return 0
+
+
+async def _reprendre_en_fond(base: Base, j, lot: int = TAILLE_LOT_REPRISE) -> int:
+    """La même reprise, hors du démarrage : par lots, dans un fil, l'appli répond (/health) pendant ce temps."""
+    repris = 0
+    try:
+        restantes = await asyncio.to_thread(_lignes_a_reprendre, base, j)
+        for i in range(0, len(restantes), lot):
+            repris += await asyncio.to_thread(_reprendre_lot, j, restantes[i:i + lot])
+            await asyncio.sleep(0)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:                                       # noqa: BLE001
+        log.warning("reprise de l'ancien historique ratée (%s)", maison.message_erreur(exc))
+    return repris
 
 
 # ================================================================ connexion
@@ -653,8 +991,8 @@ def _resume(p: dict) -> dict:
             "anniversaire": next((a for a in _anniversaires_de(p) if not a["ignore"]), None)}
 
 
-def _journal() -> dict:
-    return journal.charger(ETAT["base"])
+def _publication() -> dict:
+    return publication.charger(ETAT["base"])
 
 
 def _modele_demande(corps) -> str | None:
@@ -662,9 +1000,9 @@ def _modele_demande(corps) -> str | None:
     sinon None, le modèle habituel (GAZETTE_OLLAMA_MODELE). Réglage vide : refus 400 (le bouton est caché)."""
     if not isinstance(corps, dict) or corps.get("second") is not True:
         return None
-    m = str(_journal().get("modele_second") or "").strip()
+    m = str(_publication().get("modele_second") or "").strip()
     if not m:
-        raise HTTPException(400, "Second modèle de l'IA pas réglé (Réglages › Le journal › Second modèle de l'IA) : "
+        raise HTTPException(400, "Second modèle de l'IA pas réglé (Connexion › IA du PC) : "
                                  "« Autres propositions » est coupé.")
     return m
 
@@ -672,9 +1010,9 @@ def _modele_demande(corps) -> str | None:
 def _ia_etat() -> dict:
     """État de l'IA pour les écrans, avec le second modèle réglé (vide : pas de bouton « Autres propositions ») ; il
     s'ajoute aux réglages lus de Connexion › IA du PC."""
-    e, second = ETAT["ollama"].etat(), str(_journal().get("modele_second") or "").strip()
-    e["guide"]["reglages"].insert(2, {"nom": "Second modèle", "valeur": (f"{second} (« Autres propositions » ; Réglages › Le journal)"
-                                                                        if second else "pas réglé (Réglages › Le journal) : pas de bouton « Autres propositions »")})
+    e, second = ETAT["ollama"].etat(), str(_publication().get("modele_second") or "").strip()
+    e["guide"]["reglages"].insert(2, {"nom": "Second modèle", "valeur": (f"{second} (« Autres propositions » ; Connexion › IA du PC)"
+                                                                        if second else "pas réglé (Connexion › IA du PC) : pas de bouton « Autres propositions »")})
     return {**e, "modele_second": second}
 
 
@@ -772,7 +1110,7 @@ def creer_personne(corps: dict = Body(...)):
     c = _champs_personne(corps, exiger=True)
     base: Base = ETAT["base"]
     pid = base.creer_personne(c["nom"], c["prenom"], c["naissance"], c.get("pays", "France"), c.get("alias"))
-    base.noter("fiche", pid, "créée")
+    _noter("fiche", f"Fiche de {c['nom']} créée.")
     demander_preparation(pid)
     return {"id": pid}
 
@@ -782,6 +1120,7 @@ def modifier_personne(pid: int, corps: dict = Body(...)):
     avant = _personne_ou_404(pid)
     c = _champs_personne(corps, exiger=False)
     ETAT["base"].modifier_personne(pid, **c)
+    _noter("fiche", f"Fiche de {avant['nom']} modifiée.")
     if c.get("naissance") and c["naissance"] != avant["naissance"]:
         demander_preparation(pid)
     if "sejours_avant" in c or "dernier_avant" in c:      # le N° et la fenêtre des séjours à venir changent
@@ -796,14 +1135,14 @@ def modifier_personne(pid: int, corps: dict = Body(...)):
 
 @app.delete("/api/personnes/{pid}")
 def supprimer_personne(pid: int, corps: dict | None = Body(None)):
-    _personne_ou_404(pid)
+    fiche_supprimee = _personne_ou_404(pid)
     # 0.20.9 : confirmation exigée côté serveur ({"confirmation": true} dans le corps)
     if not isinstance(corps, dict) or corps.get("confirmation") is not True:
         raise HTTPException(400, "Suppression non confirmée : envoyer {\"confirmation\": true}.")
     # 0.20.6 : copie de la base avant (livret, Récidives et scandales publiés partent avec la fiche)
     ETAT["base"].copie(ETAT["cfg"].data / "sauvegardes", f"gazette-{maintenant()[:19].replace(':', '-')}-avant-suppression-{pid}.db")
     ETAT["base"].supprimer_personne(pid)
-    ETAT["base"].noter("fiche", None, f"fiche {pid} supprimée")
+    _noter("fiche", f"Fiche de {fiche_supprimee['nom']} supprimée (copie de la base gardée avant).")
     return {"ok": True}
 
 
@@ -812,7 +1151,7 @@ def livret(pid: int):
     p = _personne_ou_404(pid)
     lv = ETAT["base"].livret(pid)
     naissance = date.fromisoformat(p["naissance"])
-    j = _journal()
+    j = _publication()
     return {"personne": p, "livret": {**lv, "mot_defaut": rendu.mot_par_defaut(p, naissance, j),
                                       "code_barres_defaut": rendu.message_code_barres(_prenom(p)), "cadrages": R.CADRAGES,
                                       "immich": ETAT["immich"].actif},
@@ -823,7 +1162,7 @@ def livret(pid: int):
 @app.put("/api/livrets/{pid}")
 def enregistrer_livret(pid: int, corps: dict = Body(...)):
     """Les modifications de la relecture. Un livret approuvé qui change repasse « à relire »."""
-    _personne_ou_404(pid)
+    p = _personne_ou_404(pid)
     base: Base = ETAT["base"]
     lv = base.livret(pid)
     champs = {}
@@ -861,9 +1200,12 @@ def enregistrer_livret(pid: int, corps: dict = Body(...)):
         champs["code_barres"] = " ".join(str(corps.get("code_barres") or "").split())[:code_barres.MAXI]
     if champs:
         # 0.17 : un livret approuvé repasse « à relire » seulement si un contenu change (pas pour une validation)
-        if lv["etat"] == "approuve" and any(k != "valides" and champs[k] != lv.get(k) for k in champs):
+        repasse = lv["etat"] == "approuve" and any(k != "valides" and champs[k] != lv.get(k) for k in champs)
+        if repasse:
             champs["etat"], champs["approuve_le"] = "a_relire", ""
         base.maj_livret(pid, **champs)
+        if set(champs) - {"valides"}:          # une validation seule n'est pas une modification de la publication
+            _noter_enregistrement(f"La Gazette de {p['nom']}", repasse)
     return {"ok": True, "etat": base.livret(pid)["etat"]}
 
 
@@ -969,7 +1311,7 @@ def proposer_legende_livret(pid: int, corps: dict = Body(default={})):
         raise HTTPException(503, str(ex))
     props = _filtrer(props, _interdits_du_numero(p))          # 0.23 : sujets interdits de la personne
     ETAT["base"].maj_livret(pid, photo={**ph, "description": description, "propositions": props})
-    ETAT["base"].noter("ia", pid, f"légende de la photo : {len(props)} proposition(s)")
+    _noter("ia", f"L'IA du PC a proposé {len(props)} légende(s) de photo pour la Gazette de {p['nom']}.", service="ia-pc")
     return {"propositions": props, "contexte": ph.get("contexte") or {}, "modele": modele or ia.MODELE}
 
 
@@ -1013,7 +1355,7 @@ def ia_livret(pid: int, corps: dict = Body(...)):
     indices = "" if (action == "mot" and _fiche_ia(p)) else contact.get("journaux", "")
     try:
         props = ETAT["ollama"].gazette(action, str(corps.get("texte") or ""), int(p["naissance"][:4]), signes,
-                                       _prenom(p), contact.get("genre", ""), indices, _journal()["chez"],
+                                       _prenom(p), contact.get("genre", ""), indices, _publication()["chez"],
                                        evenements, modele=modele, fiche=fiche_txt)
     except ValueError as ex:
         raise HTTPException(422, str(ex))
@@ -1022,7 +1364,8 @@ def ia_livret(pid: int, corps: dict = Body(...)):
     if action == "mot":
         props = _filtrer(props, _interdits_du_numero(p))
         _garder_tirage(tirage, props)
-    ETAT["base"].noter("ia", pid, f"{action} : {len(props)} proposition(s)")
+    _noter("ia", f"L'IA du PC a fait {len(props)} proposition(s) pour la Gazette de {p['nom']} ({_NOMS_ACTIONS_IA.get(action, action)}).",
+           service="ia-pc")
     return {"propositions": props, "modele": modele or ia.MODELE}
 
 
@@ -1035,7 +1378,7 @@ def ajouter_au_mot(pid: int, corps: dict = Body(...)):
         raise HTTPException(422, "Phrase vide.")
     base: Base = ETAT["base"]
     lv = base.livret(pid)
-    mot = lv["mot"] or rendu.mot_par_defaut(p, date.fromisoformat(p["naissance"]), _journal())
+    mot = lv["mot"] or rendu.mot_par_defaut(p, date.fromisoformat(p["naissance"]), _publication())
     base.maj_livret(pid, mot=mot.rstrip() + "\n\n" + phrase,
                     **({"etat": "a_relire", "approuve_le": ""} if lv["etat"] == "approuve" else {}))
     if corps.get("cle"):
@@ -1046,7 +1389,7 @@ def ajouter_au_mot(pid: int, corps: dict = Body(...)):
 def _rendre(pid: int, mode: str) -> tuple[str, dict, dict]:
     p = _personne_ou_404(pid)
     lv = ETAT["base"].livret(pid)
-    return rendu.document(p, lv, _journal(), mode=mode, image=ETAT["immich"].gardee), p, lv
+    return rendu.document(p, lv, _publication(), mode=mode, image=ETAT["immich"].gardee), p, lv
 
 
 @app.get("/api/livrets/{pid}/apercu")
@@ -1063,6 +1406,7 @@ def telecharger(pid: int, mode: str = "impose"):
         contenu, deborde = rendu.pdf(doc, mode)
     except rendu.RenduImpossible as ex:
         raise HTTPException(503, str(ex))
+    _noter("pdf", f"PDF {_MODES_PDF[mode]} de la Gazette de {p['nom']} fabriqué.")
     nom = "gazette-" + "".join(ch if ch.isalnum() else "-" for ch in p["nom"].lower()).strip("-") + f"-{mode}.pdf"
     return Response(contenu, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{nom}"', "X-Debordements": ",".join(map(str, deborde))})
@@ -1092,12 +1436,12 @@ def approuver(pid: int):
     if deborde:
         raise HTTPException(409, "Texte trop long : la page " + ", ".join(map(str, deborde))
                             + " déborde. Raccourcis un bloc en rouge, masque-le ou remplace-le par une proposition en vert.")
-    mot_ = lv.get("mot") or rendu.mot_par_defaut(p, date.fromisoformat(p["naissance"]), _journal())
+    mot_ = lv.get("mot") or rendu.mot_par_defaut(p, date.fromisoformat(p["naissance"]), _publication())
     deja = None if p.get("essai_de") else _mot_deja_paru(mot_, p, sauf_livret=True)     # 0.25
     if deja:
         raise HTTPException(409, f"Ce mot des hôtes a déjà paru ({deja}) : change-le (« Banque » ou l'IA sous le mot).")
     ETAT["base"].maj_livret(pid, etat="approuve", approuve_le=maintenant())
-    ETAT["base"].noter("approuver", pid)
+    _noter("approbation", f"Gazette de {p['nom']} approuvée" + (" (essai)." if p.get("essai_de") else "."))
     if p.get("essai_de"):                      # 0.20 : un essai ne compte jamais
         return {"ok": True}
     if lv["etat"] != "approuve":               # 0.34 : une nouvelle parution : le numéro choisi est retiré, le compte repart
@@ -1175,7 +1519,7 @@ def _deja_paru(pid: int, sauf: int) -> list[str]:
 
 
 def _mot_recidive(ed: dict, p: dict) -> str:
-    return ed["mot"] or R.mot_par_defaut(ed["genre"], _prenom(p), _journal())
+    return ed["mot"] or R.mot_par_defaut(ed["genre"], _prenom(p), _publication())
 
 
 # ================================================================ 0.25 : mots des hôtes jamais répétés, banque
@@ -1192,7 +1536,7 @@ def _mots_parus_detail(p: dict, sauf_rid: int | None = None, sauf_livret: bool =
     if lv and lv["etat"] == "approuve" and not (sauf_livret and vraie["id"] == p["id"]):
         mot_ = lv.get("mot") or ""
         if not mot_ and vraie.get("naissance"):
-            mot_ = rendu.mot_par_defaut(vraie, date.fromisoformat(vraie["naissance"]), _journal())
+            mot_ = rendu.mot_par_defaut(vraie, date.fromisoformat(vraie["naissance"]), _publication())
         res.append((mot_, "la Gazette"))
     for ed in base.recidives(vraie["id"]):
         if ed["id"] != sauf_rid and ed["etat"] == "approuve":
@@ -1217,7 +1561,7 @@ def _banque_rendue(sorte: str, p: dict, genre: str, n: int, exclure: list[str]) 
     interdits = _interdits_de(p) if not p.get("essai_de") else []
     res: list[tuple[int, str]] = []
     for x in ETAT["base"].banque_tirer(sorte, n * 6 + 10):
-        t = B.rendre(x["texte"], _prenom(p), genre, _journal()["chez"])
+        t = B.rendre(x["texte"], _prenom(p), genre, _publication()["chez"])
         if not t:
             continue
         # 0.26 : une lettre se compare par son texte (pas sa signature ni sa réponse)
@@ -1241,7 +1585,7 @@ def _avec_banque(fiche_txt: str, sorte: str, p: dict, genre: str, exclure: list[
 def _mot_neuf_recidive(ed: dict, p: dict) -> str:
     """Si le mot par défaut a déjà paru pour cette personne : un mot de la banque jamais paru, sinon ''."""
     parus = _mots_parus(p, sauf_rid=ed["id"])
-    if not parus or not ia.proche_de(R.mot_par_defaut(ed["genre"], _prenom(p), _journal()), parus):
+    if not parus or not ia.proche_de(R.mot_par_defaut(ed["genre"], _prenom(p), _publication()), parus):
         return ""
     tire = _banque_rendue("mot", p, ed["genre"], 1, parus)
     if tire:
@@ -1272,7 +1616,8 @@ def banque_import(corps: dict = Body(...)):
         a, d = ETAT["base"].banque_ajouter(sorte, textes, source, B.cle)
         ajoutes[sorte] = a
         deja += d
-    ETAT["base"].noter("banque", None, f"import « {source} » : " + ", ".join(f"{n} {B.NOMS[s].lower()}" for s, n in ajoutes.items() if n))
+    _noter("banque", "Banque d'inspiration : " + (", ".join(f"{n} {B.NOMS[s].lower()}" for s, n in ajoutes.items() if n) or "rien de nouveau")
+           + " ajouté(s).", detail=f"Source de l'import : {source}")
     return {"ajoutes": ajoutes, "deja": deja, "ecartes": ecarts, "comptes": banque_etat()["comptes"]}
 
 
@@ -1288,7 +1633,7 @@ def banque_vider(sorte: str = ""):
     if sorte and sorte not in B.SORTES:
         raise HTTPException(422, "Sorte inconnue.")
     n = ETAT["base"].banque_vider(sorte or None)
-    ETAT["base"].noter("banque", None, f"{n} texte(s) retiré(s) de la banque" + (f" ({B.NOMS[sorte].lower()})" if sorte else ""))
+    _noter("banque", f"Banque d'inspiration vidée : {n} texte(s) retiré(s)" + (f" ({B.NOMS[sorte].lower()})." if sorte else "."))
     return {"retires": n, "comptes": banque_etat()["comptes"]}
 
 
@@ -1312,7 +1657,7 @@ def recidive_banque(rid: int, corps: dict = Body(...)):
     tire = _banque_rendue(sorte, p, ed["genre"], n, [x for x in deja if x.strip()])
     if not tire:
         raise HTTPException(404, f"La banque n'a rien (de neuf) en {B.NOMS[sorte].lower()} pour {_prenom(p)} : "
-                                 "importe un fichier dans Réglages › Banque d'inspiration.")
+                                 "importe un fichier dans Connexion › Banque d'inspiration.")
     ETAT["base"].banque_servi([i for i, _ in tire])
     props = [t for _, t in tire]
     if sorte == "titre" and cible == "une":
@@ -1336,7 +1681,7 @@ def livret_banque(pid: int):
     genre = _contact(p).get("genre", "") if not p.get("essai_de") else ""
     tire = _banque_rendue("mot", p, genre, 3, _mots_parus(p, sauf_livret=True))
     if not tire:
-        raise HTTPException(404, "La banque n'a aucun mot des hôtes (de neuf) : importe un fichier dans Réglages › Banque d'inspiration.")
+        raise HTTPException(404, "La banque n'a aucun mot des hôtes (de neuf) : importe un fichier dans Connexion › Banque d'inspiration.")
     ETAT["base"].banque_servi([i for i, _ in tire])
     return {"propositions": [t for _, t in tire], "modele": "banque"}
 
@@ -1357,15 +1702,15 @@ def edition(rid: int):
             if not x.get("retiree"):
                 _contexte_photo(ed, next(y for y in ed["photos"] if y["id"] == x["id"]))
         ed = ETAT["base"].recidive(rid)
-    j = _journal()
+    j = _publication()
     if not ed["mot"] and ed["etat"] != "approuve":       # 0.25 : le mot par défaut a déjà paru → un mot de la banque
         nouveau = _mot_neuf_recidive(ed, p)
         if nouveau:
             ETAT["base"].maj_recidive(rid, mot=nouveau)
             ed = ETAT["base"].recidive(rid)
-    return {"personne": p, "edition": {**ed, "mot_defaut": R.mot_par_defaut(ed["genre"], _prenom(p), _journal()),
+    return {"personne": p, "edition": {**ed, "mot_defaut": R.mot_par_defaut(ed["genre"], _prenom(p), _publication()),
                                        "mots_parus": _mots_parus(p, sauf_rid=rid),
-                                       "accroche_defaut": R.accroche(ed["genre"], _prenom(p), _journal())},
+                                       "accroche_defaut": R.accroche(ed["genre"], _prenom(p), _publication())},
             "signature": j["signature"], "places": R.PLACES, "titre_defaut": R.titre_une(p["nom"]),
             "code_barres_defaut": R.code_barres(_prenom(p)), "code_barres_maxi": code_barres.MAXI,
             "indices_carnet": "" if _fiche_ia(p) else (_contact(p).get("journaux") or ""),       # 0.23 : fiche complète
@@ -1428,14 +1773,14 @@ def supprimer_edition(rid: int, corps: dict | None = Body(None)):
     pids = {p["id"]}
     sejours_avant = _sejours_de_chambre(ret["chambre"]) if voulu else {}
     base.supprimer_recidive(rid)
-    base.noter("recidive", p["id"], f"édition N° {ed['numero_main'] or ed['numero']} du séjour du {du} supprimée à la main")
+    _noter("recidive", f"La Récidive N° {ed['numero_main'] or ed['numero']} de {p['nom']} (séjour du {_dc(du)}) supprimée à la main.")
     if voulu:
         s = next(x for x in base.sejours(depuis="0000") if x["id"] == ret["id"])
         pids |= {i["personne_id"] for i in s["invites"] if i["personne_id"]}
         for pid in pids:                          # aucune n'est approuvée (contrôlé plus haut)
             base.supprimer_recidive_du_sejour(pid, du)
         base.supprimer_sejour(s["id"])
-        base.noter("sejour", None, f"séjour du {du} ({s['chambre']}) retiré à la main avec l'édition en double")
+        _noter("sejour", f"Séjour du {_dc(du)} ({s['chambre']}) retiré à la main avec l'édition en double.")
         for pid in pids:
             if (q := base.personne(pid)):
                 _menage_sans_sejour(q, du, s["chambre"])
@@ -1465,8 +1810,9 @@ def _retirer_editions_registre(invites: list[dict], arrivee: str, rid: str, pour
     faits = []
     for p, ed in trouvees:
         base.supprimer_recidive(ed["id"])
-        base.noter("recidive", p["id"], f"édition N° {ed['numero_main'] or ed['numero']} du séjour du {ed['sejour_du']} "
-                                        f"supprimée : séjour {rid} passé à « {pourquoi} » dans Registre")
+        _noter("recidive", f"La Récidive N° {ed['numero_main'] or ed['numero']} de {p['nom']} (séjour du {_dc(ed['sejour_du'])}) "
+                           f"supprimée : le séjour est passé à « {pourquoi} » dans Registre.", service="registre",
+               detail=f"Séjour Registre : {rid}")
         faits.append(f"{p['nom']} ({ed['sejour_du']})")
     for p, ed in trouvees:
         _rafraichir_numeros(p["id"], sauf=ed["sejour_du"])
@@ -1477,7 +1823,7 @@ def _retirer_editions_registre(invites: list[dict], arrivee: str, rid: str, pour
 def enregistrer_edition(rid: int, corps: dict = Body(...)):
     """La relecture : N° corrigé à la main, accroche, mot, légendes, photos retirées ou remises. Une édition approuvée
     qui change repasse « à relire »."""
-    ed, _ = _edition_ou_404(rid)
+    ed, p_ed = _edition_ou_404(rid)
     champs = {}
     if "numero_main" in corps:
         v = corps.get("numero_main")
@@ -1537,11 +1883,14 @@ def enregistrer_edition(rid: int, corps: dict = Body(...)):
         champs["photos"] = photos
     if champs:
         # 0.17 : une édition approuvée repasse « à relire » seulement si un contenu change (pas pour une validation)
-        if ed["etat"] == "approuve" and any(k != "valides" and champs[k] != ed.get(k) for k in champs):
+        repasse = ed["etat"] == "approuve" and any(k != "valides" and champs[k] != ed.get(k) for k in champs)
+        if repasse:
             champs["etat"], champs["approuve_le"] = "a_relire", ""
         if "photos" in champs and ed["etat"] in ("a_relire", "approuve") and not any(not x["retiree"] for x in champs["photos"]):
             raise HTTPException(409, "Toutes les photos seraient retirées : remets-en une, ou « Compléter » pour en chercher d'autres.")
         ETAT["base"].maj_recidive(rid, **champs)
+        if set(champs) - {"valides"}:
+            _noter_enregistrement(f"La Récidive N° {ed['numero_main'] or ed['numero']} de {p_ed['nom']}", repasse)
     return {"ok": True, "etat": ETAT["base"].recidive(rid)["etat"]}
 
 
@@ -1589,7 +1938,8 @@ def proposer_titres(rid: int, corps: dict = Body(...)):
     else:
         photos = [{**x, "description": description, "propositions": props} if x["id"] == cible else x for x in ed["photos"]]
         ETAT["base"].maj_recidive(rid, photos=photos)
-    ETAT["base"].noter("recidive", p["id"], f"{len(props)} titre(s) proposé(s) par l'IA ({'une' if cible == 'une' else 'photo'})")
+    _noter("ia", f"L'IA du PC a proposé {len(props)} titre(s) pour La Récidive de {p['nom']} ({'une' if cible == 'une' else 'photo'}).",
+           service="ia-pc")
     return {"propositions": props, "modele": modele or ia.MODELE}
 
 
@@ -1617,7 +1967,7 @@ def proposer_rumeurs(rid: int, corps: dict = Body(default={})):
     props = _filtrer(props, _interdits_du_numero(p, ETAT["base"].recidive(rid)))
     _garder_tirage(tirage, props)
     ETAT["base"].maj_recidive(rid, indices_rumeurs=indices, propositions_rumeurs=props)
-    ETAT["base"].noter("recidive", p["id"], f"{len(props)} rumeur(s) proposée(s) par l'IA")
+    _noter("ia", f"L'IA du PC a proposé {len(props)} rumeur(s) pour La Récidive de {p['nom']}.", service="ia-pc")
     return {"propositions": props, "carnet": _garder_indices(p, indices), "modele": modele or ia.MODELE}
 
 
@@ -1648,7 +1998,7 @@ def _garder_indices(p: dict, indices: str) -> str:
         ETAT["carnet"].ecrire_journaux(contact["personne_id"], indices)
     except Exception as ex:  # noqa: BLE001 — carnet arrêté, ancienne version, jeton
         return f"pas gardé dans carnet ({str(ex).splitlines()[0][:120]})"
-    ETAT["base"].noter("carnet", p["id"], "« Pour les journaux » gardé dans carnet")
+    _noter("carnet", f"« Pour les journaux » de {p['nom']} gardé dans carnet.", service="carnet")
     return "gardé dans carnet"
 
 
@@ -1703,7 +2053,7 @@ def proposer_droit(rid: int, corps: dict = Body(default={})):
     fiche_txt = _avec_banque(fiche_txt, "mot", p, ed["genre"], _mots_parus(p, sauf_rid=rid))    # 0.25
     try:
         props = ETAT["ollama"].gazette("droit", str(corps.get("texte") or ""), None, None, _prenom(p), ed["genre"],
-                                       _avec_livre(p, ed.get("indices_rumeurs") or ""), _journal()["chez"], [x for x in faits if x.strip()],
+                                       _avec_livre(p, ed.get("indices_rumeurs") or ""), _publication()["chez"], [x for x in faits if x.strip()],
                                        modele=modele, fiche=fiche_txt)
     except ValueError as ex:
         raise HTTPException(422, str(ex))
@@ -1737,8 +2087,8 @@ def photo_edition(rid: int, asset: str):
 
 def _rendre_edition(rid: int, mode: str) -> tuple[str, dict, dict]:
     ed, p = _edition_ou_404(rid)
-    ed = {**ed, "mot": _mot_recidive(ed, p), "accroche": ed["accroche"] or R.accroche(ed["genre"], _prenom(p), _journal())}
-    return rendu_recidive.document(p, ed, _journal(), ETAT["immich"].gardee, mode=mode), p, ed
+    ed = {**ed, "mot": _mot_recidive(ed, p), "accroche": ed["accroche"] or R.accroche(ed["genre"], _prenom(p), _publication())}
+    return rendu_recidive.document(p, ed, _publication(), ETAT["immich"].gardee, mode=mode), p, ed
 
 
 @app.get("/api/recidives/{rid}/apercu")
@@ -1755,6 +2105,7 @@ def pdf_edition(rid: int, mode: str = "impose"):
         contenu, deborde = rendu.pdf(doc, mode)
     except rendu.RenduImpossible as ex:
         raise HTTPException(503, str(ex))
+    _noter("pdf", f"PDF {_MODES_PDF[mode]} de La Récidive N° {ed['numero_main'] or ed['numero']} de {p['nom']} fabriqué.")
     nom = "la-recidive-" + str(ed["numero_main"] or ed["numero"]) + "-" + \
           "".join(ch if ch.isalnum() else "-" for ch in p["nom"].lower()).strip("-") + f"-{mode}.pdf"
     return Response(contenu, media_type="application/pdf",
@@ -1793,7 +2144,7 @@ def approuver_edition(rid: int):
         return {"ok": True, "carnet": "essai : rien envoyé à carnet"}
     ETAT["base"].publier(p["id"], [x["id"] for x in vues if x.get("ancien")])
     ETAT["base"].maj_recidive(rid, etat="approuve", approuve_le=maintenant())
-    ETAT["base"].noter("approuver", p["id"], f"La Récidive N° {ed['numero_main'] or ed['numero']}")
+    _noter("approbation", f"La Récidive N° {ed['numero_main'] or ed['numero']} de {p['nom']} approuvée.")
     if ed["etat"] != "approuve":               # 0.34 : une nouvelle parution : le numéro choisi est retiré, le compte repart
         _consommer_choix(p, ed["sejour_du"], int(ed["numero_main"] or ed["numero"]))
     _lier_journaux(p)
@@ -1831,9 +2182,9 @@ def _envoyer_a_carnet(p: dict, ed: dict) -> str:
         ETAT["carnet"].ecrire_paru(contact["personne_id"], f"recidive-{ed['sejour_du']}", corps)
     except Exception as ex:  # noqa: BLE001 — carnet arrêté, ancienne version, jeton
         message = f"pas envoyé à carnet ({str(ex).splitlines()[0][:120]})"
-        ETAT["base"].noter("erreur", p["id"], f"La Récidive : {message}"[:200])
+        _noter("erreur", f"La Récidive N° {corps['numero']} de {p['nom']} n'est pas partie dans carnet.", service="carnet", detail=message)
         return message
-    ETAT["base"].noter("carnet", p["id"], f"La Récidive N° {corps['numero']} rangée dans carnet (Journaux parus)")
+    _noter("carnet", f"La Récidive N° {corps['numero']} de {p['nom']} rangée dans carnet (Journaux parus).", service="carnet")
     return "rangé sur la fiche de carnet"
 
 
@@ -2041,7 +2392,7 @@ def _etat_fiche(p: dict) -> tuple[dict, dict | None, dict]:
                 "rien ne peut être écrit pour l'instant."}, None, contact
     if f.get("garde"):
         return {"carnet": "injoignable", "ecriture": False, "lu_le": f.get("lu_le", ""),
-                "message": f"carnet injoignable : fiche en lecture seule (dernière lecture le {str(f.get('lu_le', ''))[:16].replace('T', ' à ')})."}, f, contact
+                "message": f"carnet injoignable : fiche en lecture seule (dernière lecture le {_dh(f.get('lu_le', ''))})."}, f, contact
     if ETAT["cfg"].lecture_seule:
         return {"carnet": "ok", "ecriture": False, "message": "Lecture seule : la fiche se lit, rien n'est écrit dans carnet."}, f, contact
     return {"carnet": "ok", "ecriture": True, "message": "", "lu_le": f.get("lu_le", "")}, f, contact
@@ -2133,7 +2484,7 @@ def fiche_ajouter(pid: int, corps: dict = Body(...)):
         pepite = ETAT["carnet"].ajouter_pepite(ident, envoi)
     except ErreurFiche as ex:
         raise _erreur_fiche(ex)
-    ETAT["base"].noter("fiche", p["id"], "pépite ajoutée à la fiche complète (carnet)")
+    _noter("carnet", f"Pépite ajoutée à la fiche complète de {p['nom']} dans carnet.", service="carnet")
     return {"pepite": pepite}
 
 
@@ -2145,6 +2496,7 @@ def fiche_modifier(pid: int, pepite: str, corps: dict = Body(...)):
         nouvelle = ETAT["carnet"].modifier_pepite(ident, pepite, envoi)
     except ErreurFiche as ex:
         raise _erreur_fiche(ex)
+    _noter("carnet", f"Pépite de la fiche complète de {p['nom']} modifiée dans carnet.", service="carnet")
     return {"pepite": nouvelle}
 
 
@@ -2158,6 +2510,7 @@ def fiche_effacer(pid: int, pepite: str, corps: dict | None = Body(None)):
         ETAT["carnet"].effacer_pepite(ident, pepite, le)
     except ErreurFiche as ex:
         raise _erreur_fiche(ex)
+    _noter("carnet", f"Pépite de la fiche complète de {p['nom']} effacée dans carnet.", service="carnet")
     return {"ok": True}
 
 
@@ -2233,15 +2586,15 @@ def creer_essai(corps: dict = Body(...)):
             raise HTTPException(422, f"carnet n'a pas de date de naissance complète pour {nom} : la Gazette part "
                                      f"de la date de naissance. Complète-la dans carnet.")
         pid = base.creer_essai_contact(nom, prenom, naissance, nom, ESSAI_GAZETTE if journal_ == "gazette" else ESSAI_PORTEUR)
-        base.noter("essai", None, f"fiche d'essai faite d'après carnet : {nom}")
+        _noter("essai", f"Fiche d'essai de {nom} faite d'après carnet.")
         p = base.personne(pid)
         if journal_ == "gazette":
-            base.noter("essai", pid, "Gazette d'essai créée")
+            _noter("essai", f"Gazette d'essai de {nom} créée.")
             demander_preparation(pid)
             return {"lien": f"#/livret/{pid}"}
     if journal_ == "gazette":
         pid = base.creer_essai(p)
-        base.noter("essai", p["id"], "Gazette d'essai créée")
+        _noter("essai", f"Gazette d'essai de {p['nom']} créée.")
         demander_preparation(pid)
         return {"lien": f"#/livret/{pid}"}
     n, _ = _numero_et_precedent(p, date.today().isoformat())
@@ -2249,7 +2602,7 @@ def creer_essai(corps: dict = Body(...)):
     ed = base.recidive(rid)
     _, prec = _numero_et_precedent(p, ed["sejour_du"])
     base.maj_recidive(rid, precedent=prec or {})
-    base.noter("essai", None if p.get("essai_de") else p["id"], "Récidive d'essai créée")
+    _noter("essai", f"La Récidive d'essai de {p['nom']} créée.")
     demander_recidive(rid)
     return {"lien": f"#/recidive/{rid}"}
 
@@ -2366,15 +2719,22 @@ def importer_culture(corps: dict = Body(...)):
         e = ETAT["culture"].importer(texte)
     except culture.FichierCultureInvalide as ex:
         raise HTTPException(422, str(ex))
-    ETAT["base"].noter("culture", None, f"{e['lignes']} lignes, {e['annees'][0]}-{e['annees'][1]}")
+    _noter("top5", f"Top 5 culturel importé : {e['lignes']} lignes, années {e['annees'][0]} à {e['annees'][1]}.")
     return e
 
 
 @app.post("/api/culture/revenir")
 def revenir_culture():
     e = ETAT["culture"].revenir()
-    ETAT["base"].noter("culture", None, "version livrée avec l'appli")
+    _noter("top5", "Top 5 culturel : fichier importé retiré, la version livrée avec l'appli revient.")
     return e
+
+
+@app.delete("/api/culture")
+def vider_culture():
+    """0.37.0 : « Vider » le Top 5 depuis Connexion = retirer le fichier importé (même chose que `revenir`) ; la version
+    livrée avec l'appli sert alors de nouveau (jamais de Top 5 vide : la page 3 en a besoin)."""
+    return revenir_culture()
 
 
 # ================================================================ À traiter
@@ -2449,11 +2809,13 @@ def a_traiter() -> dict:
                 eurovisions.append(_resume_euro(n))
             elif _nouvelle_version(n):
                 versions.append(_resume_euro(n))
+    # 0.37.0 : le dossier de données refuse l'écriture (essai au démarrage puis toutes les heures) : jamais acceptable
+    donnees = [] if ETAT.get("donnees_ecriture", True) else [{"nom": "Dossier de données"}]
     return {"fiches": fiches, "relire": relire, "anniversaires": annivs, "erreurs": erreurs, "dates": dates,
             "recidives": recidives, "scandales": scandales, "sans_scandale": sans_scandale,
-            "eurovisions": eurovisions, "eurovision_versions": versions,
+            "eurovisions": eurovisions, "eurovision_versions": versions, "donnees": donnees,
             "total": len(fiches) + len(relire) + len(annivs) + len(erreurs) + len(dates) + len(recidives) + len(scandales)
-                     + len(sans_scandale) + len(eurovisions) + len(versions)}
+                     + len(sans_scandale) + len(eurovisions) + len(versions) + len(donnees)}
 
 
 def _carnet_sur(nom: str) -> dict | None:
@@ -2485,6 +2847,7 @@ TUILES_A_TRAITER = [
     ("scandales", "scandales", "Photos scandale à trouver"),
     ("sans-scandale", "sans_scandale", "Aucune photo scandale"),
     ("erreurs", "erreurs", "Préparations en échec"),
+    ("donnees", "donnees", "Dossier de données"),
 ]
 
 
@@ -2501,6 +2864,9 @@ def ignorer(corps: dict = Body(...)):
     if sorte not in ("fiche", "anniversaire", "date", "scandale", "sans_scandale"):
         raise HTTPException(422, "Sorte inconnue.")
     ETAT["base"].ignorer(sorte, str(corps.get("cle", ""))[:80])
+    _noter("ignorer", "Une question de « À traiter » écartée pour de bon (" + {
+        "fiche": "invité sans fiche", "anniversaire": "anniversaire proche", "date": "date de naissance à vérifier",
+        "scandale": "photos scandale à trouver", "sans_scandale": "aucune photo scandale"}[sorte] + ").")
     return {"ok": True}
 
 
@@ -2530,7 +2896,7 @@ def etat_connexions():
             "ha": {"porte": bool(cfg.jeton_ha), "dernier_appel": base.reglage("ha_dernier_appel"),
                    "dernier_corps": base.reglage("ha_dernier_resume")},
             "rendu": {"polices": rendu.polices_presentes()},
-            "larousse": _journal()["larousse"],
+            "larousse": _publication()["larousse"],
             "carnet": ETAT["carnet"].etat(), "immich": ETAT["immich"].etat(), "ia": _ia_etat(),
             "douze_points": {**ETAT["douze"].etat(), "actif": _euro_actif(), "numeros": len(ETAT["base"].eurovisions())},
             "rendu_recidive": {"polices": rendu_recidive.polices_presentes()}}
@@ -2578,6 +2944,16 @@ def _essai_source(nom: str):
     return essai
 
 
+def _essai_wikipedia():
+    """0.37.0 : une seule fiche « Wikipédia » ; l'essai lit les deux langues et le détail dit les deux."""
+    fr, en = (ETAT["sources"].sonder_une(n, delai=6) for n in ("wikipedia-fr", "wikipedia-en"))
+    if fr["ok"] is None and en["ok"] is None:
+        return False, fr["detail"]
+    pages = (ETAT["base"].stats_sources().get("wp") or {}).get("pages")
+    detail = f"FR : {fr['detail']} ; EN : {en['detail']}" + (f" ; {pages} pages gardées." if pages else ".")
+    return bool(fr["ok"]) and bool(en["ok"]), detail[:1].upper() + detail[1:]
+
+
 CACHE_SOURCE = {"wikipedia-fr": "wp", "wikidata": "wd", "larousse": "lar"}
 
 
@@ -2589,11 +2965,11 @@ def _guide_source(nom: str):
         err = ETAT["sources"].erreurs.get(cle) or ETAT["sources"].erreurs.get(nom)
         reglages = []
         if nom in CACHE_SOURCE:
-            reglages.append({"nom": "Pages gardées", "valeur": (f"{c['pages']} (dernière lecture {c['derniere'][:16].replace('T', ' ')})"
+            reglages.append({"nom": "Pages gardées", "valeur": (f"{c['pages']} (dernière lecture {_dh(c['derniere'])})"
                                                                 if c else "rien de lu pour l'instant")})
         if nom == "larousse":
-            reglages.append({"nom": "Lecture", "valeur": "allumée (Réglages › Le journal)" if _journal()["larousse"]
-                             else "coupée (Réglages › Le journal ; GAZETTE_LAROUSSE=non au premier démarrage)"})
+            reglages.append({"nom": "Lecture", "valeur": "allumée (Connexion › Larousse)" if _publication()["larousse"]
+                             else "coupée (Connexion › Larousse ; GAZETTE_LAROUSSE=non au premier démarrage)"})
         if err:
             reglages.append({"nom": "Dernière erreur", "valeur": _propre(err)})
         return {"reglages": reglages}
@@ -2606,7 +2982,7 @@ def _essai_ha():
     dernier = b.reglage("ha_dernier_appel")
     if not dernier:
         return False, "Porte ouverte, rien reçu de Home Assistant pour l'instant."
-    return True, f"Dernier séjour reçu le {dernier[:16].replace('T', ' à ')}."
+    return True, f"Dernier séjour reçu le {_dh(dernier)}."
 
 
 def _essai_registre():
@@ -2614,7 +2990,7 @@ def _essai_registre():
     dernier = ETAT["base"].reglage("registre_dernier_appel")
     if not dernier:
         return False, "Rien reçu de Registre pour l'instant."
-    return True, f"Dernière annonce de Registre le {dernier[:16].replace('T', ' à ')}."
+    return True, f"Dernière annonce de Registre le {_dh(dernier)}."
 
 
 def _guide_ha():
@@ -2624,7 +3000,7 @@ def _guide_ha():
         {"nom": "Porte /ha/sejour", "valeur": ("fermée : les séjours viennent de Registre (GAZETTE_PORTE_HA_SEJOURS=oui "
                                                "pour revenir en arrière)") if not ETAT["cfg"].porte_ha_sejours
                                               else "ouverte (GAZETTE_JETON_HA)" if ETAT["cfg"].jeton_ha else "fermée (jeton absent)"},
-        {"nom": "Dernier séjour reçu", "valeur": dernier[:16].replace("T", " à ") if dernier else "rien reçu"},
+        {"nom": "Dernier séjour reçu", "valeur": _dh(dernier) if dernier else "rien reçu"},
         *([{"nom": "Dernier appel", "valeur": corps}] if corps else []),
     ]}
 
@@ -2643,9 +3019,9 @@ def _guide_carnet():
     if e["personnes"] is not None:
         reglages.append({"nom": "Contacts lus", "valeur": f"{e['personnes']} contacts, {e['dates']} avec date complète"})
     if e.get("lu_le"):
-        reglages.append({"nom": "Dernière lecture", "valeur": str(e["lu_le"])[:16].replace("T", " à ")})
+        reglages.append({"nom": "Dernière lecture", "valeur": _dh(e["lu_le"])})
     n = len(ETAT["base"].envois_en_attente())
-    reglages.append({"nom": "Envois en attente", "valeur": (f"{n} (Réglages › Envois vers carnet)" if n else "aucun")})
+    reglages.append({"nom": "Envois en attente", "valeur": (f"{n} (Connexion › Carnet)" if n else "aucun")})
     if e["erreur"]:
         reglages.append({"nom": "Dernière erreur", "valeur": _propre(e["erreur"])})
     return {"reglages": reglages}
@@ -2683,7 +3059,7 @@ def _essai_douze():
 def _guide_douze():
     e = ETAT["douze"].etat()
     reglages = [
-        {"nom": "Adresse appelée", "valeur": e["url"] or "pas réglée (GAZETTE_DOUZE_POINTS_URL)"},
+        {"nom": "Adresse appelée", "valeur": "réglée (GAZETTE_DOUZE_POINTS_URL)" if e["url"] else "pas réglée (GAZETTE_DOUZE_POINTS_URL)"},
         {"nom": "Édition spéciale", "valeur": "allumée (Réglages)" if _euro_actif() else "éteinte (Réglages) : rien n'est relu"},
         {"nom": "Soirées lues", "valeur": (f"{e['soirees']} soirée(s) clôturée(s), {len(ETAT['base'].eurovisions())} numéro(s)"
                                           if e["soirees"] is not None else "pas encore lu")},
@@ -2807,7 +3183,7 @@ def _pdf_pour_paperless(source: str) -> bytes:
 
 
 def _range_dans_paperless(e: dict) -> None:
-    ETAT["base"].noter("paperless", None, f"Rangé dans Paperless : {e['titre']} (n° {e['document_id']})"[:200])
+    _noter("paperless", f"Rangé dans Paperless : {e['titre']}.", service="paperless", detail=f"Document n° {e['document_id']}")
 
 
 def mettre_en_file_paperless(journal_: str, ident: int, renvoi: bool = False) -> dict | None:
@@ -2956,8 +3332,8 @@ def paperless_disparus_renvoyer():
                                                          f"{date.today().strftime('%d/%m/%Y')}).")
         remis = sum(1 for e in a_renvoyer if f.remettre(e["cle"]))
     if remis or a_retirer:
-        ETAT["base"].noter("paperless", None, f"Paperless : {remis} numéro(s) disparu(s) renvoyé(s), "
-                                              f"{len(a_retirer)} retiré(s) de la liste")
+        _noter("paperless", f"Paperless : {remis} numéro(s) disparu(s) renvoyé(s), {len(a_retirer)} retiré(s) de la liste.",
+               service="paperless")
     if remis:
         _relancer_paperless()
     return {"remis": remis, "retires": len(a_retirer)}
@@ -2965,13 +3341,10 @@ def paperless_disparus_renvoyer():
 
 SERVICES = maison.Services(APPLI)
 SERVICES.ajouter(
-    "wikipedia-fr", "Wikipédia FR",
-    lit="pages « mois année », « année en France », « année », « jour mois » (wikitext brut)", ecrit="Rien.",
-    essai=_essai_source("wikipedia-fr"), guide=_guide_source("wikipedia-fr"))
-SERVICES.ajouter(
-    "wikipedia-en", "Wikipédia EN",
-    lit="pages « Month Year », en repli quand la semaine est pauvre ; proposées en anglais, jamais choisies seules",
-    ecrit="Rien.", essai=_essai_source("wikipedia-en"), guide=_guide_source("wikipedia-en"))
+    "wikipedia", "Wikipédia",
+    lit="FR : pages « mois année », « année en France », « année », « jour mois » (wikitext brut) ; EN : pages « Month Year », "
+        "en repli quand la semaine est pauvre, proposées en anglais, jamais choisies seules",
+    ecrit="Rien.", essai=_essai_wikipedia, guide=_guide_source("wikipedia-fr"))
 SERVICES.ajouter(
     "wikidata", "Wikidata",
     lit="notoriété des pages (liens interlangues) et nature « être humain »", ecrit="Rien.",
@@ -2979,8 +3352,9 @@ SERVICES.ajouter(
 SERVICES.ajouter(
     "larousse", "Larousse",
     lit="Journaux de l'année, chronologie du mois (1966 à 2003). Textes non libres : usage familial, rien ne sort du NAS",
-    ecrit="Rien.", regle=lambda: _journal()["larousse"], reglage="Réglages › Le journal › Larousse (pas une variable de la stack)",
-    essai=_essai_source("larousse"), guide=_guide_source("larousse"))
+    ecrit="Rien.", regle=lambda: _publication()["larousse"], reglage="Connexion › Larousse (pas une variable de la stack)",
+    essai=_essai_source("larousse"), guide=_guide_source("larousse"),
+    reglages_lien=[("larousse", "Lecture de Larousse")])
 SERVICES.ajouter(
     "home-assistant", "Home Assistant",
     lit="HA lit /ha/etat ; les séjours viennent de Registre depuis la 0.33 (/ha/sejour fermée, sauf "
@@ -3002,7 +3376,8 @@ SERVICES.ajouter(
           "journaux » et les pépites de la fiche complète (ajoutées, modifiées, effacées, marquées « parues »). Jamais "
           "en lecture seule ; un envoi raté est réessayé toutes les 10 minutes.",
     regle=lambda: ETAT["carnet"].actif, reglage="GAZETTE_CARNET_URL et MAISON_JETON", essai=_essai_carnet,
-    guide=_guide_carnet, derniere_ecriture=_derniere_ecriture_carnet)
+    guide=_guide_carnet, derniere_ecriture=_derniere_ecriture_carnet,
+    geste={"id": "envoyer-tout", "nom": "Tout envoyer à carnet"})      # POST /api/carnet/envoyer-tout (0.37.0 : sur la fiche)
 SERVICES.ajouter(
     "immich", "Immich",
     lit="La Récidive : photos de l'invité entre deux séjours, photos taguées « scandale », aperçus (clé GAZETTE_IMMICH_CLE : "
@@ -3014,15 +3389,17 @@ SERVICES.ajouter(
     lit=f"Ollama sur le PC ({ia.MODELE}) : il reçoit des descriptions écrites et les indices de la fiche (jamais une photo, "
         f"jamais une date de naissance) et rend des propositions (titres de {MAXI_TITRE} caractères au plus, légendes, "
         "rumeurs, courrier, horoscope, aides de la Gazette). « Autres propositions » redemande la même chose au second "
-        "modèle s'il est réglé (Réglages › Le journal ; « Vérifier » dit s'il est sur le PC).",
-    ecrit="Rien.", regle=lambda: ETAT["ollama"].actif, reglage="GAZETTE_OLLAMA_URL", essai=_essai_ia, guide=_guide_ia)
+        "modèle s'il est réglé (Connexion › IA du PC ; « Vérifier » dit s'il est sur le PC).",
+    ecrit="Rien.", regle=lambda: ETAT["ollama"].actif, reglage="GAZETTE_OLLAMA_URL", essai=_essai_ia, guide=_guide_ia,
+    reglages_lien=[("modele_second", "Second modèle de l'IA")])
 SERVICES.ajouter(
     "douze-points", "Douze points", genre="maison", cible="douze-points",
     lit="soirées Eurovision clôturées sur /externe/soirees et leur journal figé (résultat, palmarès, commentaires, duos, "
         "images de l'évènement), avec le jeton commun MAISON_JETON ; relues à l'ouverture d'À traiter et toutes les "
         "10 minutes (adresse GAZETTE_DOUZE_POINTS_URL)",
     ecrit="Rien.", regle=lambda: ETAT["douze"].actif, reglage="GAZETTE_DOUZE_POINTS_URL et MAISON_JETON",
-    essai=_essai_douze, guide=_guide_douze)
+    essai=_essai_douze, guide=_guide_douze,
+    reglages_lien=[("eurovision", "Préparer l'édition spéciale après chaque soirée")])
 SERVICES.ajouter(
     "sillage", "Sillage", genre="maison", cible="sillage",
     # 0.29 : absent de l'ancien écran ; flux « Sillage → Gazette » du coffre (0.23, fiche complète).
@@ -3039,7 +3416,7 @@ def _essai_paperless():
     if r_["en_attente"]:
         morceaux.append(f"{r_['en_attente']} numéro(s) en attente" + (" depuis plus de 24 h." if r_["a_signaler"] else "."))
     if r_["compte"].get("a_verifier"):
-        morceaux.append(f"{r_['compte']['a_verifier']} à vérifier (Réglages › Paperless).")
+        morceaux.append(f"{r_['compte']['a_verifier']} à vérifier (Connexion › Paperless).")
     return ok, " ".join(morceaux) or None
 
 
@@ -3049,9 +3426,59 @@ SERVICES.ajouter(
           "étiquette de la personne ou de la soirée.",
     regle=lambda: "paperless" in ETAT and ETAT["paperless"].regle, reglage="GAZETTE_PAPERLESS_JETON",
     essai=_essai_paperless,
-    derniere_ecriture=lambda: ETAT["paperless_file"].resume()["dernier_range"] if "paperless_file" in ETAT else None)
+    derniere_ecriture=lambda: ETAT["paperless_file"].resume()["dernier_range"] if "paperless_file" in ETAT else None,
+    geste={"id": "anciens", "nom": "Envoyer les numéros déjà approuvés"})      # POST /api/paperless/anciens (0.37.0 : sur la fiche)
+
+
+# 0.37.0 (charte § 9, contrat 3 du socle 0.17.1) : les deux fichiers importés sont des fiches « source » (genre « source » :
+# contenu, date de l'import, jamais d'essai). Leurs routes d'import, d'export et de vidage restent celles d'avant ; l'écran
+# Connexion les appelle sous la fiche.
+def _contenu_banque() -> str:
+    comptes = ETAT["base"].banque_comptes()
+    total = sum(comptes.values())
+    if not total:
+        return "Banque vide : rien d'importé."
+    return f"{total} texte{'s' if total > 1 else ''} : " + ", ".join(f"{comptes[s]} {B.NOMS[s].lower()}" for s in B.SORTES if comptes.get(s))
+
+
+def _importe_banque() -> str | None:
+    return (ETAT["base"].banque_dernier_ajout() or None) if "base" in ETAT else None
+
+
+def _contenu_top5() -> str:
+    e = ETAT["culture"].etat()
+    annees = f", années {e['annees'][0]} à {e['annees'][1]}" if e["annees"] else ""
+    return f"{e['lignes']} lignes{annees}" + ("" if e["importe_le"] else " (version livrée avec l'appli)")
+
+
+SERVICES.ajouter(
+    "banque-inspiration", "Banque d'inspiration", genre="source",
+    lit="Un fichier texte importé : rumeurs, horoscopes, mots des hôtes, titres scandale et courrier des lecteurs. Le bouton « Banque » "
+        "des éditeurs y pioche des propositions ; l'IA du PC en reçoit quelques-unes comme exemples de ton.",
+    ecrit="Rien.", contenu=lambda: _contenu_banque() if "base" in ETAT else None, importe_le=_importe_banque)
+SERVICES.ajouter(
+    "top5-culturel", "Top 5 culturel", genre="source",
+    lit="Le fichier « top 5 culturel annuel » (films, séries, musique de chaque année), préparé avec Claude, pour la page 3 de la "
+        "Gazette. Sans fichier importé, la version livrée avec l'appli sert.",
+    ecrit="Rien.", contenu=lambda: _contenu_top5() if "culture" in ETAT else None,
+    importe_le=lambda: (ETAT["culture"].etat()["importe_le"] or None) if "culture" in ETAT else None)
 # Monté APRÈS la garde (seul @app.middleware de Gazette, plus haut) : le dernier middleware ajouté passe en premier.
 maison.monter_services(app, SERVICES, lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies))
+
+
+@app.middleware("http")
+async def _meme_origine_des_fiches(request: Request, appel):
+    """0.37.0 : « Vérifier » d'une fiche (POST /api/maison/services/{id}/verifier) est une écriture comme les autres : le
+    contrôle de même origine de la garde passe AVANT la route du socle (ajouté après `monter_services`, donc plus extérieur).
+    L'Anneau appelle depuis son serveur : aucun en-tête de navigateur, donc rien à refuser."""
+    if request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path.startswith(maison.CHEMIN_SERVICES + "/"):
+        try:
+            _origine_permise(request)
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    return await appel(request)
+
+
 # Contrat 4 (socle 0.12.0) : les nombres de l'écran « À traiter » lus par l'Anneau (même session, après la garde).
 A_TRAITER = maison.monter_a_traiter(app, _tuiles_a_traiter,
                                     lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies),
@@ -3112,7 +3539,7 @@ def paperless_anciens():
         if mettre_en_file_paperless(journal_, ident):
             mis += 1
     if mis:
-        base.noter("paperless", None, f"{mis} numéro(s) déjà approuvé(s) mis en file pour Paperless")
+        _noter("paperless", f"{mis} numéro(s) déjà approuvé(s) mis en file pour Paperless.", service="paperless")
         _relancer_paperless()
     return {"mis_en_file": mis}
 
@@ -3143,6 +3570,8 @@ def paperless_renvoyer(cle: str):
             t.start()
     else:
         _relancer_paperless()
+    _noter("paperless", f"Renvoi voulu dans Paperless : {e['titre']}.", service="paperless",
+           detail=f"Part dans {max(0, DELAI_RENVOI_S)} s ; « Annuler » le retire d'ici là.")
     return {"ok": True, "cle": e["cle"], "part_dans": max(0, DELAI_RENVOI_S)}
 
 
@@ -3159,6 +3588,7 @@ def paperless_annuler(cle: str):
         if (f.element(cle) or {}).get("etat") != "attente":
             raise HTTPException(409, "Trop tard : cet envoi vient de partir vers Paperless.")
         f.abandonner(cle)
+    _noter("paperless", f"Envoi vers Paperless annulé avant son départ : {e.get('titre') or cle}.", service="paperless")
     return {"ok": True}
 
 
@@ -3175,26 +3605,33 @@ def paperless_rechercher(cle: str):
 @app.get("/api/reglages")
 def reglages():
     cfg: Config = ETAT["cfg"]
-    j = _journal()
+    j = _publication()
     return {"reglages": j, "journal": j,
-            "champs": {k: {"libelle": v[0], "aide": v[1], "maxi": v[2]} for k, v in journal.CHAMPS.items()},
-            "libelles": journal.LIBELLES,
+            "champs": {k: {"libelle": v[0], "aide": v[1], "maxi": v[2]} for k, v in publication.CHAMPS.items()},
+            "libelles": publication.LIBELLES,
             "lecture_seule": cfg.lecture_seule, "lecture_seule_origine": _origine_lecture_seule(), "version": __version__,
             # 0.29 : le rendu PDF quitte Connexion (pas un service extérieur)
-            "rendu": {"polices": rendu.polices_presentes() and rendu_recidive.polices_presentes()},
-            "historique": ETAT["base"].journal(40)}
+            "rendu": {"polices": rendu.polices_presentes() and rendu_recidive.polices_presentes()}}
 
 
 def _changer_reglages(corps, statut: int, geste: str) -> dict:
-    """Contrôle, garde et applique les réglages (le journal). Ils valent aussitôt pour les aperçus et les PDF ;
-    un mot des hôtes déjà écrit dans un livret est gardé."""
-    try:
-        j = journal.valider(corps, _journal())
-    except ValueError as ex:
-        raise HTTPException(statut, str(ex))
-    journal.enregistrer(ETAT["base"], j)
-    ETAT["sources"].larousse_actif = j["larousse"]
-    ETAT["base"].noter("reglages", None, geste)
+    """Contrôle, garde et applique les réglages des publications. Ils valent aussitôt pour les aperçus et les PDF ;
+    un mot des hôtes déjà écrit dans un livret est gardé. `geste` : ancien nom de l'appelant, plus utilisé (le Journal
+    écrit sa propre phrase)."""
+    with _VERROU_REGLAGES:
+        avant = _publication()
+        try:
+            j = publication.valider(corps, avant)
+        except ValueError as ex:
+            raise HTTPException(statut, str(ex))
+        publication.enregistrer(ETAT["base"], j)
+        ETAT["sources"].larousse_actif = j["larousse"]
+    # 0.37.0 : une ligne annulable (« seulement si inchangé ») avec les clés changées et leurs valeurs d'avant et d'après
+    changes = [k for k in j if j[k] != avant.get(k)]
+    if changes:
+        noms = ", ".join(publication.LIBELLES.get(k, k) for k in changes)
+        _noter("reglage", f"Réglages des publications modifiés : {noms}.", "ecran",
+               avant={k: avant.get(k) for k in changes}, apres={k: j[k] for k in changes}, annulable=True)
     return j
 
 
@@ -3221,7 +3658,7 @@ def externe_sauvegarde(request: Request):
         raise HTTPException(404, "Not Found")
     if not maison.jeton_valide(maison.jeton_propose(request.headers), acceptes):
         raise HTTPException(401, "Jeton manquant ou invalide.")
-    return maison.sauvegarde(APPLI, __version__, _journal(), exclus=journal.EXCLUS)
+    return maison.sauvegarde(APPLI, __version__, _publication(), exclus=publication.EXCLUS)
 
 
 class AnneauMuet(Exception):
@@ -3276,7 +3713,7 @@ def restaurer_voir(le: str = ""):
     le = _jour(le)
     r = _sauves(le)
     return {"le": le, "version": r.get("version", ""),
-            "differences": maison.differences(_journal(), r["reglages"], journal.EXCLUS)}
+            "differences": maison.differences(_publication(), r["reglages"], publication.EXCLUS)}
 
 
 @app.post("/api/restaurer")
@@ -3285,17 +3722,21 @@ def restaurer(corps: dict = Body(...)):
     rien ne sort de Gazette."""
     le = _jour(corps.get("le"))
     r = _sauves(le)
-    diff = maison.differences(_journal(), r["reglages"], journal.EXCLUS)
+    diff = maison.differences(_publication(), r["reglages"], publication.EXCLUS)
     if not diff:
-        return {"reglages": _journal(), "restaures": [], "message": "Rien à restaurer : les réglages sont déjà ceux-là."}
-    try:
-        j = journal.valider({d["cle"]: d["sauve"] for d in diff}, _journal())
-    except ValueError as ex:
-        raise HTTPException(422, f"Sauvegarde du {le} refusée : {ex}")
-    journal.enregistrer(ETAT["base"], j)
-    ETAT["sources"].larousse_actif = j["larousse"]
-    noms = ", ".join(journal.LIBELLES.get(d["cle"], d["cle"]) for d in diff)
-    ETAT["base"].noter("reglages", None, f"restaurés depuis la sauvegarde du {le} : {noms}")
+        return {"reglages": _publication(), "restaures": [], "message": "Rien à restaurer : les réglages sont déjà ceux-là."}
+    with _VERROU_REGLAGES:
+        avant = _publication()
+        try:
+            j = publication.valider({d["cle"]: d["sauve"] for d in diff}, avant)
+        except ValueError as ex:
+            raise HTTPException(422, f"Sauvegarde du {le} refusée : {ex}")
+        publication.enregistrer(ETAT["base"], j)
+        ETAT["sources"].larousse_actif = j["larousse"]
+    changes = [k for k in j if j[k] != avant.get(k)]
+    noms = ", ".join(publication.LIBELLES.get(d["cle"], d["cle"]) for d in diff)
+    _noter("restauration", f"Réglages restaurés depuis la sauvegarde du {_dc(le)} : {noms}.", "ecran",
+           avant={k: avant.get(k) for k in changes}, apres={k: j[k] for k in changes}, annulable=bool(changes))
     return {"reglages": j, "restaures": [d["cle"] for d in diff]}
 
 
@@ -3427,8 +3868,8 @@ def registre_sejour(rid: str, request: Request, corps: dict = Body(...)):
         return {"version_recue": ancien["version"]}          # rejouée : acceptée sans effet
     repris, test = bool(corps.get("repris")), bool(corps.get("test"))
     if ancien and bool(ancien["repris"]) != repris:
-        base.noter("registre", None, f"séjour {rid} : `repris` a changé entre deux versions ; la valeur de la première "
-                                     f"version est gardée")
+        _noter("registre", "Registre a changé « repris » d'un séjour entre deux versions : la valeur de la première version est gardée.",
+               service="registre", detail=f"Séjour Registre : {rid}")
         repris = bool(ancien["repris"])
     if ancien and ancien["etat"] in ("annule", "termine") and etat != ancien["etat"]:
         if not (repris and ancien["etat"] == "termine" and etat == "annule"):
@@ -3459,7 +3900,7 @@ def registre_sejour(rid: str, request: Request, corps: dict = Body(...)):
         membres = base.registre_groupe(ch, arrivee)
         if not membres:
             if base.retirer_sejour(ch, arrivee):
-                base.noter("sejour", None, f"séjour du {arrivee} ({ch}) annulé dans Registre")
+                _noter("sejour", f"Séjour du {_dc(arrivee)} ({ch}) annulé dans Registre.", service="registre")
             continue
         noms, ids = [], {}
         for m in membres:
@@ -3622,9 +4063,9 @@ def registre_prochain_choisir(personne_id: str, request: Request, corps: dict = 
         raise HTTPException(409, "La Gazette de cette personne est déjà approuvée : on ne peut pas choisir « Gazette » "
                                  "comme prochain journal. Choisis un numéro de La Récidive (2 à 99) ou retire le choix.")
     base.poser_choix(cid, journal_, numero)
-    base.noter("numero", p["id"] if p else None,
-               "numéro du prochain journal : " + ("choix retiré" if journal_ is None else
-                                                  "Gazette" if journal_ == "gazette" else f"La Récidive N° {numero}"))
+    _noter("numero", "Prochaine publication de " + (p["nom"] if p else "la personne choisie") + " : "
+           + ("choix retiré." if journal_ is None else "la Gazette." if journal_ == "gazette" else f"La Récidive N° {numero}."),
+           "externe", service="registre")
     if p:
         _rafraichir_numeros(p["id"])
     return _prochain_de(cid)
@@ -3697,13 +4138,13 @@ def _apres_annulation(chambre: str, avant: set[tuple[int, str]]) -> list[str]:
             continue
         if nouveaux.get(pid):                              # mêmes invités, autres dates : le numéro suit
             base.deplacer_recidive(pid, du, sorted(nouveaux[pid])[0])
-            base.noter("sejour", pid, f"séjour du {du} déplacé au {sorted(nouveaux[pid])[0]} ({chambre})")
+            _noter("sejour", f"Séjour du {_dc(du)} ({chambre}) déplacé au {_dc(sorted(nouveaux[pid])[0])} pour {_nom(pid)}.")
             continue
         if not copie_faite:
             base.copie(ETAT["cfg"].data / "sauvegardes", f"gazette-{maintenant()[:19].replace(':', '-')}-avant-annulation.db")
             copie_faite = True
         if base.supprimer_recidive_du_sejour(pid, du):
-            base.noter("recidive", pid, f"séjour du {du} annulé ({chambre}) : numéro de La Récidive supprimé")
+            _noter("recidive", f"Séjour du {_dc(du)} annulé ({chambre}) : numéro de La Récidive de {_nom(pid)} supprimé.")
         _menage_sans_sejour(p, du, chambre)
         annules.append(f"{p['nom']} ({du})")
     return annules
@@ -3719,13 +4160,13 @@ def _menage_sans_sejour(p: dict, du: str, chambre: str) -> None:
         return
     lv = base.livret(pid)
     if lv and lv["etat"] == "approuve":
-        base.noter("livret", pid, f"séjour du {du} annulé ({chambre}) : Gazette approuvée gardée")
+        _noter("livret", f"Séjour du {_dc(du)} annulé ({chambre}) : Gazette approuvée de {p['nom']} gardée.")
     elif base.recidives(pid) or (p.get("sejours_avant") or 0):
         base.remettre_livret(pid)
-        base.noter("livret", pid, f"séjour du {du} annulé ({chambre}) : Gazette remise à zéro (fiche gardée)")
+        _noter("livret", f"Séjour du {_dc(du)} annulé ({chambre}) : Gazette de {p['nom']} remise à zéro (fiche gardée).")
     else:                                          # 0.31.4 : plus aucun séjour : la fiche part avec sa Gazette
         base.supprimer_personne(pid)
-        base.noter("fiche", None, f"{p['nom']} : séjour du {du} annulé ({chambre}) : fiche et Gazette supprimées")
+        _noter("fiche", f"Séjour du {_dc(du)} annulé ({chambre}) : fiche et Gazette de {p['nom']} supprimées.")
 
 
 def _menage_remises_a_zero() -> list[str]:
@@ -3740,7 +4181,7 @@ def _menage_remises_a_zero() -> list[str]:
     for pid in pids:
         p = base.personne(pid) or {"nom": "?"}
         base.supprimer_personne(pid)
-        base.noter("fiche", None, f"{p['nom']} : séjour annulé avant la 0.31.4 : fiche et Gazette supprimées")
+        _noter("fiche", f"Séjour annulé avant la 0.31.4 : fiche et Gazette de {p['nom']} supprimées au démarrage.")
         faits.append(p["nom"])
     return faits
 
@@ -3758,8 +4199,7 @@ def _menage_orphelines() -> list[str]:
     for ed in orphelines:
         p = base.personne(ed["personne_id"]) or {"nom": "?"}
         base.supprimer_recidive(ed["id"])
-        base.noter("recidive", ed["personne_id"], f"séjour du {ed['sejour_du']} disparu (annulé avant la 0.22.1) : "
-                                                  f"numéro de La Récidive supprimé")
+        _noter("recidive", f"Séjour du {_dc(ed['sejour_du'])} disparu (annulé avant la 0.22.1) : numéro de La Récidive de {p['nom']} supprimé au démarrage.")
         faits.append(f"{p['nom']} ({ed['sejour_du']})")
     return faits
 
@@ -3778,7 +4218,7 @@ def annuler_sejour(sid: int):
     avant = base.sejours_a_venir_de_chambre(s["chambre"])
     sejours_avant = _sejours_de_chambre(s["chambre"])
     base.supprimer_sejour(sid)
-    base.noter("sejour", None, f"séjour du {s['du']} ({s['chambre']}) annulé à la main")
+    _noter("sejour", f"Séjour du {_dc(s['du'])} ({s['chambre']}) annulé à la main.")
     annules = _apres_annulation(s["chambre"], avant)
     _sejours_vers_carnet(s["chambre"], sejours_avant)
     return {"annules": annules}
@@ -3872,9 +4312,10 @@ def _vers_carnet(methode: str, chemin: str, corps: dict | None, quoi: str) -> st
     if statut < 400:
         base.poser_reglage("carnet_derniere_ecriture", datetime.now().astimezone().isoformat(timespec="seconds"))  # 0.29
     if statut >= 400:
-        base.noter("erreur", None, f"carnet refuse {quoi} : {rep.get('detail', statut)}"[:200])
+        _noter("erreur", f"carnet a refusé l'envoi de {quoi}.", service="carnet", detail=str(rep.get("detail", statut)))
         return f"refusé par carnet ({rep.get('detail', statut)})"
     a_rattacher = rep.get("a_rattacher") or []
+    _noter("carnet", f"Envoyé à carnet : {quoi}.", service="carnet")
     return "envoyé à carnet" + (f" ({len(a_rattacher)} personne(s) à rattacher dans carnet)" if a_rattacher else "")
 
 
@@ -3906,9 +4347,9 @@ def _gazette_vers_carnet(p: dict) -> str:
         ETAT["carnet"].ecrire_paru(ident, f"gazette-{le}", corps)
     except Exception as ex:  # noqa: BLE001
         message = f"pas envoyé à carnet ({str(ex).splitlines()[0][:120]})"
-        ETAT["base"].noter("erreur", p["id"], f"La Gazette : {message}"[:200])
+        _noter("erreur", f"La Gazette de {p['nom']} n'est pas partie dans carnet.", service="carnet", detail=message)
         return message
-    ETAT["base"].noter("carnet", p["id"], "La Gazette rangée dans carnet (Journaux parus)")
+    _noter("carnet", f"La Gazette de {p['nom']} rangée dans carnet (Journaux parus).", service="carnet")
     return "rangé sur la fiche de carnet"
 
 
@@ -3934,7 +4375,8 @@ def compter_scandales(forcer: bool = False) -> dict:
             comptes[str(p["id"])] = {"nom": p["nom"], "n": n}
             envoi.append({**_personne_pour_carnet(p["nom"], p["id"]), "valeur": n})
     except Exception as ex:  # noqa: BLE001 — Immich arrêté : on garde l'ancien compte
-        base.noter("erreur", None, f"photos scandale : Immich ({str(ex).splitlines()[0][:150]})")
+        _noter("erreur", "Le compte des photos « scandale » a échoué : Immich n'a pas répondu.", service="immich",
+               detail=str(ex).splitlines()[0][:200] if str(ex) else type(ex).__name__)
         return garde
     garde = {"le": maintenant(), "tag_absent": tag_absent, "personnes": comptes}
     base.poser_reglage("scandales_compte", json.dumps(garde, ensure_ascii=False))
@@ -4023,7 +4465,7 @@ def _fiche_depuis_carnet(nom: str) -> int | None:
             alias.append(" ".join(autre.split())[:80])
     prenom = " ".join((c.get("prenom") or nom_fiche.split(" ")[0]).split())[:40]
     pid = base.creer_personne(nom_fiche, prenom, c["naissance"], "France", alias)
-    base.noter("fiche", pid, "créée d'après carnet")
+    _noter("fiche", f"Fiche de {nom_fiche} créée d'après carnet.", service="carnet")
     demander_preparation(pid)
     return pid
 
@@ -4057,7 +4499,7 @@ DOUZE_PAUSE = 30                   # secondes : « À traiter » ne relit pas Do
 
 
 def _euro_actif() -> bool:
-    return bool(_journal().get("eurovision", True))
+    return bool(_publication().get("eurovision", True))
 
 
 def _dossier_euro(sid: int, version: int):
@@ -4138,17 +4580,17 @@ def relire_douze_points(forcer: bool = False) -> dict:
                 j = douze.journal(s["id"], s["version"])
                 _garder_images_euro(j)
                 base.creer_eurovision(s["id"], version_dispo=s["version"], **_champs_journal_euro(j))
-                base.noter("eurovision", None, f"soirée « {s['nom']} » (version {s['version']}) : numéro à relire")
+                _noter("eurovision", f"Soirée « {s['nom']} » de Douze points lue (version {s['version']}) : numéro à relire.", service="douze-points")
                 nouveaux += 1
             elif s["version"] > max(n["version"], n["version_dispo"]):
                 if n["etat"] != "approuve":
                     j = douze.journal(s["id"], s["version"])
                     _garder_images_euro(j)
                     base.maj_eurovision(n["id"], version_dispo=s["version"], **_champs_journal_euro(j, n))
-                    base.noter("eurovision", None, f"soirée « {s['nom']} » : nouvelle version {s['version']} prise par le brouillon")
+                    _noter("eurovision", f"Soirée « {s['nom']} » : nouvelle version {s['version']} prise par le brouillon.", service="douze-points")
                 else:
                     base.maj_eurovision(n["id"], version_dispo=s["version"])
-                    base.noter("eurovision", None, f"soirée « {s['nom']} » : nouvelle version {s['version']} (numéro paru gardé)")
+                    _noter("eurovision", f"Soirée « {s['nom']} » : nouvelle version {s['version']} (numéro paru gardé).", service="douze-points")
                 maj += 1
         except RuntimeError as ex:
             douze.erreur = str(ex)[:200]
@@ -4165,7 +4607,7 @@ def _numero_euro_ou_404(eid: int) -> dict:
 
 
 def _titre_euro() -> str:
-    return (_journal().get("e_titre") or journal.DEFAUTS["e_titre"]).strip() or journal.DEFAUTS["e_titre"]
+    return (_publication().get("e_titre") or publication.DEFAUTS["e_titre"]).strip() or publication.DEFAUTS["e_titre"]
 
 
 def _resume_euro(n: dict) -> dict:
@@ -4283,9 +4725,12 @@ def enregistrer_eurovision(eid: int, corps: dict = Body(...)):
     if "valides" in corps:
         champs["valides"] = _valides(corps["valides"])
     if champs:
-        if n["etat"] == "approuve" and any(k != "valides" and champs[k] != n.get(k) for k in champs):
+        repasse = n["etat"] == "approuve" and any(k != "valides" and champs[k] != n.get(k) for k in champs)
+        if repasse:
             champs["etat"], champs["approuve_le"] = "a_relire", ""
         ETAT["base"].maj_eurovision(eid, **champs)
+        if set(champs) - {"valides"}:
+            _noter_enregistrement(f"Good Evening Europe! {n['numero_main'] or EV.numero_defaut(n['journal'])}", repasse)
     return {"ok": True, "etat": ETAT["base"].eurovision(eid)["etat"]}
 
 
@@ -4351,6 +4796,7 @@ def pdf_eurovision(eid: int, mode: str = "impose"):
     except rendu.RenduImpossible as ex:
         raise HTTPException(503, str(ex))
     num = n["numero_main"] or EV.numero_defaut(n["journal"])
+    _noter("pdf", f"PDF {_MODES_PDF[mode]} de Good Evening Europe! {num} fabriqué.")
     nom = "good-evening-europe-" + "".join(ch if ch.isalnum() else "-" for ch in cle_nom(num)).strip("-") + f"-{mode}.pdf"
     return Response(contenu, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{re.sub("-+", "-", nom)}"', "X-Debordements": ",".join(map(str, deborde))})
@@ -4417,7 +4863,7 @@ def approuver_eurovision(eid: int):
         return {"ok": True, "carnet": "essai : rien envoyé à carnet"}
     message = _parution_euro(n)
     ETAT["base"].maj_eurovision(eid, carnet=message)
-    ETAT["base"].noter("approuver", None, f"Good Evening Europe! {n['numero_main'] or EV.numero_defaut(n['journal'])} : {message}")
+    _noter("approbation", f"Publication approuvée : Good Evening Europe! {n['numero_main'] or EV.numero_defaut(n['journal'])}.", detail=message)
     return {"ok": True, "carnet": message, "paperless": vers_paperless("eurovision", eid)}
 
 
@@ -4434,7 +4880,7 @@ def refaire_eurovision(eid: int):
         raise HTTPException(503, str(ex))
     _garder_images_euro(j)
     ETAT["base"].maj_eurovision(eid, etat="a_relire", approuve_le="", **_champs_journal_euro(j, n))
-    ETAT["base"].noter("eurovision", None, f"numéro refait avec la version {n['version_dispo']}")
+    _noter("eurovision", f"Numéro de Good Evening Europe! refait avec la version {n['version_dispo']} de la soirée.", service="douze-points")
     return {"ok": True}
 
 
@@ -4459,13 +4905,18 @@ def _essai_eurovision(corps: dict) -> dict:
         raise HTTPException(503, str(ex))
     _garder_images_euro(j)
     eid = ETAT["base"].creer_eurovision(sid, essai=True, version_dispo=int(j.get("version") or 0), **_champs_journal_euro(j))
-    ETAT["base"].noter("essai", None, f"Good Evening Europe! d'essai : {(j.get('soiree') or {}).get('nom', '')}")
+    _noter("essai", f"Good Evening Europe! d'essai créé d'après la soirée « {(j.get('soiree') or {}).get('nom', '')} ».", service="douze-points")
     return {"lien": f"#/eurovision/{eid}"}
 
 
 # ================================================================ interface
 
 PREFIXES_MACHINE = ("api", "ha", "externe")   # socle 0.12.5 : adresses lues par des programmes, jamais la page d'accueil
+
+
+# ================================================================ journal commun (0.37.0)
+# AVANT la route qui sert l'interface (adresse fourre-tout), APRÈS la garde et la lecture seule.
+historique.monter(app, lambda r: "sessions" in ETAT and ETAT["sessions"].connecte(r.cookies), exiger_ecriture)
 
 
 @app.get("/{chemin:path}")

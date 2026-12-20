@@ -43,7 +43,8 @@ p,h1,h2,h3{margin:0}
 .ph img.contenu{object-fit:contain;background:var(--n)}
 .ph .tag{position:relative;background:var(--n);color:#fff;font-family:'Elite',monospace;font-size:12px;padding:3px 8px}
 .pastille{position:absolute;right:-8px;top:-12px;z-index:2;width:96px;height:96px;border-radius:50%;background:#fff;border:3px solid var(--a);display:flex;align-items:center;justify-content:center;transform:rotate(10deg);overflow:hidden;text-align:center;font-family:'Anton',sans-serif;font-size:20px;line-height:1;text-transform:uppercase;color:var(--n)}
-.pastille img{width:78%;height:78%;object-fit:contain}
+/* 0.37.0 : le logo remplit le rond, centré (couvrir), plus de bande blanche */
+.pastille img{width:100%;height:100%;object-fit:cover;object-position:50% 50%;display:block}
 .duo-vide{position:absolute;inset:0;background:var(--n);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;padding:6px}
 .duo-vide img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.35;padding:8px}
 .duo-vide b{position:relative;font-family:'Anton',sans-serif;font-weight:400;font-size:var(--tv,40px);line-height:1;color:var(--a)}
@@ -142,10 +143,14 @@ h2.gros{font-family:'Anton',sans-serif;font-weight:400;font-size:calc(var(--t,42
 .fav b{font-family:'Anton',sans-serif;font-weight:400;font-size:17px;text-transform:uppercase;line-height:1;overflow-wrap:anywhere}
 .bas{margin-top:auto;display:flex;flex-direction:column;flex-shrink:0}
 .ban{height:var(--hb,84px);background:repeating-linear-gradient(135deg,#2A2552 0 10px,#221E47 10px 20px);overflow:hidden;position:relative}
-.ban img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* 0.37.0 : l'affiche est entière (contenir), dans une bande à sa proportion */
+.ban img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 50%}
 .colo{background:var(--n);color:#fff;padding:10px 36px 30px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .colo div{display:flex;flex-direction:column;gap:2px;min-width:0}
-.colo b{font-family:'Anton',sans-serif;font-weight:400;font-size:18px;text-transform:uppercase}
+.colo b{font-family:'Anton',sans-serif;font-weight:400;font-size:var(--tc,18px);line-height:1.05;text-transform:uppercase;white-space:nowrap}
+/* 0.37.0 : le dernier mot du titre (rose) garde la taille du titre : les règles `.colo span` et `.tete span` (petites capitales
+   du bas de page) ne s'y appliquent pas */
+.colo b .ac,.tete b .ac,.mast h1 .ac{font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:inherit;color:var(--a)}
 .colo span{font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#CFD1DC}
 .colo i{font-style:normal;font-family:'Anton',sans-serif;font-size:28px;color:var(--a);line-height:1}
 .lecture body{background:#e9e4d8}
@@ -170,6 +175,77 @@ def _src(octets: bytes | None) -> str:
 def _img(octets: bytes | None, classe: str = "") -> str:
     s = _src(octets)
     return f'<img alt="" class="{classe}" src="{s}">' if s else ""
+
+
+LARGEUR_BANDEAU_PX = 561 - 2 * 36 - 60    # page A5 (561 px) moins les marges (36 px) et la place du « 12 » à droite
+LARGEUR_CAPITALE_EM = 0.52                # largeur moyenne d'une capitale d'Anton (avec l'interlettrage), par excès
+
+
+def taille_titre_bandeau(titre: str, maxi: int = 30, mini: int = 12) -> str:
+    """Taille UNIQUE du titre du bandeau du bas (« GOOD EVENING EUROPE! » ou ce que porte le titre), calculée pour tenir
+    sur une ligne dans la largeur du bandeau : plus de mots de deux tailles. Bornée entre `mini` et `maxi` px."""
+    n = max(1, len(titre.strip()))
+    return f"{max(mini, min(maxi, int(LARGEUR_BANDEAU_PX / (n * LARGEUR_CAPITALE_EM))))}px"
+
+
+# 0.37.0 : la taille du titre du bandeau est ensuite MESURÉE dans le rendu (la largeur réelle d'Anton, pas une estimation) :
+# elle remplit la place laissée par le « 12 » sans la dépasser, d'une seule taille pour tout le titre. Rejoué à chaque
+# `window.ajuster()` (aperçu, PDF, polices chargées).
+AJUSTER_TITRE = """(function(){const ajusterAvant=window.ajuster;
+window.ajusterTitre=function(){for(const b of document.querySelectorAll('.colo b')){
+  const colo=b.closest('.colo'),cs=getComputedStyle(colo),douze=colo.querySelector('i'),
+    place=colo.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-(douze?douze.offsetWidth:0)-parseFloat(cs.columnGap||12)-2;
+  const largeur=()=>{const r=document.createRange();r.selectNodeContents(b);return r.getBoundingClientRect().width};
+  let t=parseFloat(getComputedStyle(b).fontSize);if(!(t>0)||!(place>0))continue;
+  for(let i=0;i<4;i++){const l=largeur();if(!(l>0))break;t=Math.max(12,Math.min(30,Math.floor(t*place/l*10)/10));b.style.setProperty('--tc',t+'px');}
+  while(largeur()>place&&t>12){t=Math.round((t-0.5)*10)/10;b.style.setProperty('--tc',t+'px');}}};
+window.ajuster=function(){window.ajusterTitre();if(ajusterAvant)ajusterAvant()};})();"""
+
+
+def dimensions_image(octets: bytes | None) -> tuple[int, int] | None:
+    """(largeur, hauteur) d'un PNG, d'un JPEG, d'un GIF ou d'un WEBP lus dans l'en-tête, sans bibliothèque ; None si illisible."""
+    if not octets or len(octets) < 24:
+        return None
+    try:
+        if octets[:8] == b"\x89PNG\r\n\x1a\n":
+            return int.from_bytes(octets[16:20], "big"), int.from_bytes(octets[20:24], "big")
+        if octets[:6] in (b"GIF87a", b"GIF89a"):
+            return int.from_bytes(octets[6:8], "little"), int.from_bytes(octets[8:10], "little")
+        if octets[:4] == b"RIFF" and octets[8:12] == b"WEBP":
+            k = octets[12:16]
+            if k == b"VP8X":
+                return 1 + int.from_bytes(octets[24:27], "little"), 1 + int.from_bytes(octets[27:30], "little")
+            if k == b"VP8L":
+                b = int.from_bytes(octets[21:25], "little")
+                return 1 + (b & 0x3FFF), 1 + ((b >> 14) & 0x3FFF)
+            if k == b"VP8 ":
+                return int.from_bytes(octets[26:28], "little") & 0x3FFF, int.from_bytes(octets[28:30], "little") & 0x3FFF
+        if octets[:2] == b"\xff\xd8":
+            i = 2
+            while i + 9 < len(octets):
+                if octets[i] != 0xFF:
+                    i += 1
+                    continue
+                marque = octets[i + 1]
+                if marque in (0xD8, 0x01) or 0xD0 <= marque <= 0xD7:
+                    i += 2
+                    continue
+                taille = int.from_bytes(octets[i + 2:i + 4], "big")
+                if 0xC0 <= marque <= 0xCF and marque not in (0xC4, 0xC8, 0xCC):
+                    return int.from_bytes(octets[i + 7:i + 9], "big"), int.from_bytes(octets[i + 5:i + 7], "big")
+                i += 2 + taille
+    except (IndexError, ValueError):
+        return None
+    return None
+
+
+def hauteur_bande(octets: bytes | None, defaut: int, maxi: int) -> int:
+    """Hauteur (px) de la bande de l'affiche : à la proportion de l'image sur la largeur de la page, pour qu'on la voie
+    ENTIÈRE ; au plus `maxi` (la page ne doit pas déborder : l'image est alors contenue, jamais rognée) ; `defaut` sans image."""
+    d = dimensions_image(octets)
+    if not d or d[0] <= 0 or d[1] <= 0:
+        return defaut
+    return max(defaut, min(maxi, round(561 * d[1] / d[0])))
 
 
 def _titre_mast(titre: str) -> str:
@@ -219,7 +295,7 @@ def page1(g: dict) -> str:
     logo = g["images"].get("logo")
     pastille = f'<div class="pastille">{_img(logo)}</div>' if logo else '<div class="pastille">12<br>points</div>'
     etiquette = {"apero": "L'apéro de la soirée", "poster": e((j.get("soiree") or {}).get("nom") or ""), "logo": ""}.get(une_sorte, "")
-    photo = (f'<div class="ph" data-bloc="photo-une" style="flex:1 1 auto;min-height:150px">{_img(une, "contenu" if une_sorte == "logo" else "")}'
+    photo = (f'<div class="ph" data-bloc="photo-une" style="flex:1 1 auto;min-height:150px">{_img(une, "contenu" if une_sorte in ("logo", "poster") else "")}'
              f'{pastille}{f"<span class=tag>{etiquette}</span>" if etiquette else ""}</div>')
     inv = g["une"]
     qualif = g["livret"] == "qualifies"
@@ -407,8 +483,9 @@ def _jumeaux(g: dict, place: str) -> str:
 
 def _bas(g: dict, hauteur: int) -> str:
     ban = g["images"].get("banniere")
+    hauteur = hauteur_bande(ban, hauteur, hauteur + 40)
     return (f'<div class="bas" data-bloc="colophon" style="margin:auto -36px 0"><div class="ban" style="--hb:{hauteur}px">{_img(ban)}</div>'
-            f'<div class="colo"><div><b>{_titre_mast(g["titre"])}</b><span>N° {e(g["numero"])} — fabriqué à la maison par Douze points et Gazette</span></div>'
+            f'<div class="colo"><div><b style="--tc:{taille_titre_bandeau(g["titre"])}">{_titre_mast(g["titre"])}</b><span>N° {e(g["numero"])} — fabriqué à la maison par Douze points et Gazette</span></div>'
             '<i>12</i></div></div>')
 
 
@@ -543,5 +620,5 @@ def document(g: dict, mode: str = "impose") -> str:
     return (f'<!doctype html><html lang="fr" class="{"lecture" if mode != "impose" else "impose"} {"ecran" if mode == "ecran" else ""}">'
             f'<head><meta charset="utf-8"><title>{e(g["titre"])} — N° {e(g["numero"])}</title>'
             f'<style>{rendu_recidive.font_face()}{CSS}{page}:root{{--a:{ACCENT};--n:{NUIT}}}</style></head><body>{corps}'
-            f'<script>{rendu.AJUSTER}</script></body></html>')
+            f'<script>{rendu.AJUSTER}{AJUSTER_TITRE}</script></body></html>')
 
