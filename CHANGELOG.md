@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.37.1 — 20 décembre 2026 (un lien n'a plus de pourtour)
+- Bouton du socle 0.17.3 recopié : `Button variant="link"` n'a plus le pourtour couleur de l'appli, qui entourait le texte au ras et le laissait déborder (vu par Julien dans Douze points le 20/12/2026).
+- Jamais essayé sur la vraie installation.
+
 ## 0.37.0 — 20 décembre 2026 (charte commune 0.17.0 et remarques de la revue des écrans)
 Charte commune 0.17.0 (Projectionniste 0.7.0 en est le pilote, validé le 20/12/2026) et remarques de Julien du même jour. Socle 0.17.1. Ce que Gazette fabrique s'appelle une **publication** ; « Journal » ne désigne plus que l'historique commun.
 

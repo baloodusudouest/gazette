@@ -2,6 +2,8 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.37.1 (20 décembre 2026)** : bouton du socle 0.17.3 (lien sans pourtour). Jamais essayé sur la vraie installation.
+>
 > **0.37.0 (20 décembre 2026)** : charte commune, partie serveur (socle 0.17.1 ; la partie écran suit dans la même version). Journal commun, fiches Connexion `source`, secrets jamais renvoyés, même origine pour les écritures, `GET /api/etat` et `GET /api/changelog`. Jamais essayé sur la vraie installation.
 
 ## État (20/12/2026) — 0.37.0 : serveur de la charte commune. 365 tests verts (hors écrans). Jamais essayé sur la vraie installation.

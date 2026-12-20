@@ -65,11 +65,11 @@ def appli(tmp_path):
 def test_sante_changelog_et_fichiers_communs(appli):
     c = appli()
     s = c.get("/health").json()
-    assert s["version"] == main.__version__ == "0.37.0" and s["version_socle"] == "0.17.1"
+    assert s["version"] == main.__version__ and s["version_socle"] == "0.17.1"
     for nom in ("maison", "journal", "paperless"):
         assert s["fichiers_communs"][nom] == {"version_socle": "0.17.1", "retouche": False}, nom
     log = c.get("/api/changelog").json()
-    assert log["version"] == main.__version__ and 1 <= len(log["versions"]) <= 10 and log["versions"][0]["version"] == "0.37.0"
+    assert log["version"] == main.__version__ and 1 <= len(log["versions"]) <= 10 and log["versions"][0]["version"] == main.__version__
     assert set(log["versions"][0]) == {"version", "date", "titre", "texte"} and log["versions"][0]["texte"].strip()
     c.cookies.clear()
     for chemin in ("/api/changelog", "/api/etat", "/api/journal"):
