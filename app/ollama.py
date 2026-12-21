@@ -16,6 +16,8 @@ from typing import Callable
 
 import httpx
 
+from .ia_adresses import CONNEXION_S, Adresses, DeuxCoupees
+
 MODELE = os.environ.get("GAZETTE_OLLAMA_MODELE", "").strip() or "mistral-nemo"   # 0.9.6 : modèle changeable ; 0.24.2 : mistral-nemo par défaut (choix de Julien du 18/11)
 MAXI = 60                 # caractères par titre (choix de Julien du 17/11/2026)
 NOMBRE = 5
@@ -34,7 +36,7 @@ def meme_modele(nom: str, voulu: str) -> bool:
     return complet(nom) == complet(voulu)
 
 
-def guide(url: str) -> dict:
+def guide(url: str, secours: str = "") -> dict:
     """0.20.2 : la marche à suivre complète affichée dans Connexion › IA du PC : réglages lus, démarrage normal,
     installation (une seule fois) et pannes connues, avec les commandes PowerShell à copier. Rien de propre à une
     machine (ni dossier, ni nom) : l'adresse vient de GAZETTE_OLLAMA_URL, le modèle de GAZETTE_OLLAMA_MODELE."""
@@ -43,6 +45,8 @@ def guide(url: str) -> dict:
     return {
         "reglages": [
             {"nom": "Adresse appelée", "valeur": "réglée (GAZETTE_OLLAMA_URL)" if url else "pas réglée (GAZETTE_OLLAMA_URL vide)"},
+            *([{"nom": "Adresse de secours", "valeur": "réglée (GAZETTE_OLLAMA_URL_SECOURS) : le câble, si le Wi-Fi ne se "
+                                                        "connecte pas"}] if secours else []),
             {"nom": "Modèle", "valeur": MODELE + ("" if os.environ.get("GAZETTE_OLLAMA_MODELE", "").strip()
                                                   else " (par défaut ; GAZETTE_OLLAMA_MODELE pour en changer)")},
             {"nom": "Propositions", "valeur": f"{NOMBRE} titres de {MAXI} caractères au plus, {ESSAIS} essais"},
@@ -120,10 +124,10 @@ CORPS = re.compile(r"\b(obèse|grosse|maigrichon\w*|moche|laide?s?|bourrelets?|b
 Lire = Callable[[str, dict], dict]
 
 
-def _lire_http(url: str) -> Lire:
+def _lire_http(url: str, connexion: float | None = None) -> Lire:
     def lire(chemin: str, corps: dict | None):
         if corps is None:
-            r = httpx.get(f"{url}{chemin}", timeout=8)
+            r = httpx.get(f"{url}{chemin}", timeout=httpx.Timeout(8, connect=connexion or 8))
         else:
             r = httpx.post(f"{url}{chemin}", json=corps, timeout=DELAI)
         if r.status_code >= 400:
@@ -134,6 +138,14 @@ def _lire_http(url: str) -> Lire:
                 detail = r.text[:160]
             raise ErreurOllama(r.status_code, detail or f"réponse {r.status_code}")
         return r.json()
+    return lire
+
+
+def _lire_deux(adresses: Adresses, fabrique) -> Lire:
+    """0.38 : Wi-Fi puis câble. L'adresse est choisie par une sonde, la demande part une seule fois."""
+    def lire(chemin: str, corps: dict | None):
+        url = adresses.choisir(lambda u: fabrique(u)("/api/tags", None))
+        return fabrique(url)(chemin, corps)
     return lire
 
 
@@ -487,9 +499,17 @@ def nettoyer(texte: str, genre: str, maxi: int = MAXI) -> list[str]:
     return res
 
 
+def _injoignable(ex: BaseException, erreur: str) -> str:
+    return f"{ex}. " if isinstance(ex, DeuxCoupees) else f"IA du PC injoignable ({erreur}). "
+
+
 class Ollama:
-    def __init__(self, url: str, lire: Lire | None = None):
+    def __init__(self, url: str, lire: Lire | None = None, secours: str = "", fabrique=None):
         self.url = url.rstrip("/")
+        self.adresses = Adresses(self.url, secours)
+        self._fabrique = fabrique or (lambda u: _lire_http(u, CONNEXION_S))
+        if lire is None and self.adresses.secours:
+            lire = _lire_deux(self.adresses, self._fabrique)
         self._lire = lire or (_lire_http(self.url) if self.url else None)
         self.erreur = ""
 
@@ -515,7 +535,7 @@ class Ollama:
                 raise RuntimeError(f"Ollama a refusé la demande ({ex.detail}).") from ex
             except Exception as ex:  # noqa: BLE001 — PC éteint, Ollama fermé, pare-feu
                 self.erreur = str(ex).splitlines()[0][:160] or type(ex).__name__
-                raise RuntimeError(f"IA du PC injoignable ({self.erreur}). " + MARCHE) from ex
+                raise RuntimeError(_injoignable(ex, self.erreur) + MARCHE) from ex
             self.erreur = ""
             for p in nettoyer(str((r or {}).get("response", "")), genre, maxi):
                 if proche_de(p, deja or []):            # 0.10 : déjà imprimé dans un numéro précédent
@@ -562,7 +582,7 @@ class Ollama:
             raise RuntimeError(f"Ollama a refusé la demande ({ex.detail}).") from ex
         except Exception as ex:  # noqa: BLE001
             self.erreur = str(ex).splitlines()[0][:160] or type(ex).__name__
-            raise RuntimeError(f"IA du PC injoignable ({self.erreur}). " + MARCHE) from ex
+            raise RuntimeError(_injoignable(ex, self.erreur) + MARCHE) from ex
         self.erreur = ""
         return str((r or {}).get("response", ""))
 
@@ -627,7 +647,7 @@ class Ollama:
                 raise RuntimeError(f"Ollama a refusé la demande ({ex.detail}).") from ex
             except Exception as ex:  # noqa: BLE001
                 self.erreur = str(ex).splitlines()[0][:160] or type(ex).__name__
-                raise RuntimeError(f"IA du PC injoignable ({self.erreur}). " + MARCHE) from ex
+                raise RuntimeError(_injoignable(ex, self.erreur) + MARCHE) from ex
             self.erreur = ""
             brut = str((r or {}).get("response", ""))
             props = versions(brut, action, maxi)
@@ -641,10 +661,25 @@ class Ollama:
         changer `ok` : il ne sert qu'à « Autres propositions »."""
         if not self.actif:
             return {"ok": None, "detail": "pas réglée (GAZETTE_OLLAMA_URL vide) : pas de propositions de titres"}
+        voie, choisie = "", None
         try:
-            r = self._lire("/api/tags", None)
+            if self.adresses.secours:          # 0.38 : « Vérifier » essaie le Wi-Fi et le câble
+                choisie, essais = self.adresses.verifier(lambda u: self._fabrique(u)("/api/tags", None), toutes=True)
+                if choisie is None:
+                    self.erreur = str(DeuxCoupees(essais[-1][2]))
+                    return {"ok": False, "detail": self.erreur}
+                url, r, exc = choisie
+                voie = ", " + self.adresses.voie(url)
+                if url == self.adresses.principale and essais[-1][2] is not None:
+                    voie += " (le câble ne répond pas)"
+                if exc is not None:
+                    raise exc
+            else:
+                r = self._lire("/api/tags", None)
         except Exception as ex:  # noqa: BLE001
             self.erreur = str(ex).splitlines()[0][:160] or type(ex).__name__
+            if choisie is not None:            # ce chemin a répondu, mais mal : le PC est joignable
+                return {"ok": False, "detail": f"Réponse inattendue de l'IA du PC ({self.erreur}){voie}"}
             return {"ok": False, "detail": f"PC injoignable ({self.erreur})"}
         noms = [m.get("name", "") for m in (r or {}).get("models", [])]
         sec, en_plus = {}, ""
@@ -654,9 +689,9 @@ class Ollama:
             en_plus = (f" ; second modèle {second} présent" if present
                        else f" ; second modèle {second} absent (ollama pull {second}) : « Autres propositions » échouera")
         if not any(meme_modele(n, MODELE) for n in noms):
-            return {"ok": False, "detail": f"PC joignable, mais le modèle {MODELE} n'y est pas (ollama pull {MODELE})" + en_plus, **sec}
-        return {"ok": True, "detail": f"PC prêt ({MODELE})" + en_plus, **sec}
+            return {"ok": False, "detail": f"PC joignable, mais le modèle {MODELE} n'y est pas (ollama pull {MODELE})" + voie + en_plus, **sec}
+        return {"ok": True, "detail": f"PC prêt ({MODELE})" + voie + en_plus, **sec}
 
     def etat(self) -> dict:
         return {"regle": self.actif, "erreur": self.erreur, "modele": MODELE, "maxi": MAXI, "marche": MARCHE,
-                "guide": guide(self.url)}
+                "guide": guide(self.url, self.adresses.secours)}

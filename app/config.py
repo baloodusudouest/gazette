@@ -50,6 +50,7 @@ class Config:
     carnet_jeton: str = ""               # MAISON_JETON (0.8 : plus d'ancien jeton par paire) ; vide : carnet pas lu
     immich_url: str = ""                 # 0.9 : GAZETTE_IMMICH_URL (http://immich_server:2283 dans la stack)
     immich_cle: str = ""                 # 0.9 : GAZETTE_IMMICH_CLE, clé d'API dédiée ; vide : pas de Récidive
+    ollama_url_secours: str = ""         # GAZETTE_OLLAMA_URL_SECOURS : le câble, si le Wi-Fi est coupé
     ollama_url: str = ""                 # 0.9.1 : GAZETTE_OLLAMA_URL (Ollama du PC, http://<PC>:11434) ; vide : pas d'IA
     sillage_url: str = ""                # 0.23 : GAZETTE_SILLAGE_URL (http://sillage:8093 par défaut) ; vide : pas de Sillage
     douze_points_url: str = ""           # 0.28 : GAZETTE_DOUZE_POINTS_URL (http://douze-points:8088 par défaut) ; vide : pas lu
@@ -75,6 +76,7 @@ def charger() -> Config:
         immich_url=os.environ.get("GAZETTE_IMMICH_URL", "").strip().rstrip("/") or "http://immich_server:2283",
         immich_cle=os.environ.get("GAZETTE_IMMICH_CLE", "").strip(),
         ollama_url=os.environ.get("GAZETTE_OLLAMA_URL", "").strip().rstrip("/"),
+        ollama_url_secours=os.environ.get("GAZETTE_OLLAMA_URL_SECOURS", "").strip().rstrip("/"),
         sillage_url=os.environ.get("GAZETTE_SILLAGE_URL", "").strip().rstrip("/") or "http://sillage:8093",
         douze_points_url=os.environ.get("GAZETTE_DOUZE_POINTS_URL", "").strip().rstrip("/") or "http://douze-points:8088",
         paperless_url=os.environ.get("GAZETTE_PAPERLESS_URL", "").strip().rstrip("/") or "http://paperless:8000",

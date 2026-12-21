@@ -19,3 +19,5 @@ Installation : service `gazette` de `docker-compose.yml` dans la stack, variable
 Polices embarquées (`app/polices/`) : Playfair Display, Source Serif 4, UnifrakturMaguntia, sous licence SIL OFL 1.1 (fichiers de licence à côté). Textes de Wikipédia : CC BY-SA 4.0.
 
 Modèle commun des applis maison : [socle](https://github.com/baloodusudouest/socle).
+
+IA du PC, adresse de secours (facultative) : `GAZETTE_OLLAMA_URL_SECOURS` (le PC par le câble, par exemple `http://adresse-cable-du-pc:11434`). Elle ne sert que si `GAZETTE_OLLAMA_URL` (le Wi-Fi) ne se connecte pas ; jamais après une réponse d'Ollama ni un délai de génération.

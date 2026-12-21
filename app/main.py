@@ -474,7 +474,8 @@ async def cycle(app: FastAPI):
     # 0.28 : Douze points (soirées Eurovision clôturées) pour « Good Evening Europe! », même jeton commun
     ETAT["douze"] = DP.DouzePoints(lambda: cfg.douze_points_url, cfg.carnet_jeton, lire=ETAT.get("douze_lire"))
     ETAT["immich"] = Immich(cfg.immich_url, cfg.immich_cle, cfg.data / "photos", lire=ETAT.get("immich_lire"))
-    ETAT["ollama"] = Ollama(cfg.ollama_url, lire=ETAT.get("ollama_lire"))
+    ETAT["ollama"] = Ollama(cfg.ollama_url, lire=ETAT.get("ollama_lire"), secours=cfg.ollama_url_secours,
+                            fabrique=ETAT.get("ollama_fabrique"))
     # 0.30 : Paperless — chaque numéro approuvé y est rangé (compte « gazette »), retrouvé par son titre, jamais en double
     ETAT["paperless"] = PL.Paperless(cfg.paperless_url, cfg.paperless_jeton, lecture_seule=lambda: ETAT["cfg"].lecture_seule,
                                      transport=ETAT.get("paperless_transport"))

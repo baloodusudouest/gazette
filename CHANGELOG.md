@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.37.2 — 21 décembre 2026 (IA du PC : Wi-Fi puis câble)
+- **IA du PC par le Wi-Fi puis par le câble** (demande du propriétaire, 21/12/2026) : nouvelle variable facultative `GAZETTE_OLLAMA_URL_SECOURS`. Elle ne sert que si la première adresse ne se connecte pas (3 s), jamais après une réponse d'Ollama ni un délai de génération ; l'adresse qui répond est gardée 5 minutes. « Vérifier » essaie les deux et dit laquelle répond ; les deux coupées : « PC injoignable par le Wi-Fi ni par le câble ». Vide : rien ne change.
+- Jamais essayé sur la vraie installation (basculement sur le vrai PC, adresse du câble).
+
 ## 0.37.1 — 20 décembre 2026 (un lien n'a plus de pourtour)
 - Bouton du socle 0.17.3 recopié : `Button variant="link"` n'a plus le pourtour couleur de l'appli, qui entourait le texte au ras et le laissait déborder (vu par Julien dans Douze points le 20/12/2026).
 - Jamais essayé sur la vraie installation.

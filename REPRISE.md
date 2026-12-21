@@ -2,6 +2,8 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.37.2 (21 décembre 2026)** : secours de l'IA du PC par le câble (`GAZETTE_OLLAMA_URL_SECOURS`, `app/ia_adresses.py`, `ollama._lire_deux` et `sonder`). Stack à compléter. Jamais essayé sur la vraie installation.
+>
 > **0.37.1 (20 décembre 2026)** : bouton du socle 0.17.3 (lien sans pourtour). Jamais essayé sur la vraie installation.
 >
 > **0.37.0 (20 décembre 2026)** : charte commune, partie serveur (socle 0.17.1 ; la partie écran suit dans la même version). Journal commun, fiches Connexion `source`, secrets jamais renvoyés, même origine pour les écritures, `GET /api/etat` et `GET /api/changelog`. Jamais essayé sur la vraie installation.
