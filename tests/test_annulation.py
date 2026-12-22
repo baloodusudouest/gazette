@@ -1,4 +1,4 @@
-"""0.22.1 : séjour annulé dans Home Assistant. Choix de Julien : le numéro de La Récidive du séjour annulé est
+"""0.22.1 : séjour annulé dans Home Assistant. Choix du propriétaire : le numéro de La Récidive du séjour annulé est
 supprimé, même approuvé ; si l'invité n'a plus aucun séjour, sa fiche et sa Gazette sont supprimées (0.31.4 ; une
 Gazette approuvée est gardée) ; des dates déplacées : le numéro suit ; un séjour raccourci ne touche à rien ; une
 chambre libérée au départ garde tout.

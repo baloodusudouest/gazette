@@ -158,7 +158,7 @@ class Carnet:
         return res[:n]
 
     def ecrire_journaux(self, personne_id: str, texte: str) -> None:
-        """0.10 : garde dans carnet (≥ 2.29) ce que Julien a écrit sur une personne pour les rumeurs. Seule écriture
+        """0.10 : garde dans carnet (≥ 2.29) ce que le propriétaire a écrit sur une personne pour les rumeurs. Seule écriture
         de Gazette chez carnet ; refusée en lecture seule par l'appelant."""
         if not self.actif or not personne_id:
             raise RuntimeError("carnet pas réglé ou personne inconnue de carnet")

@@ -1,6 +1,6 @@
 """0.31.5 : le filtre des sujets interdits ne laisse plus passer en silence quand carnet ou Immich ne répondent pas.
 
-Choix de Julien (28/11/2026) :
+Choix du propriétaire (28/11/2026) :
 - sujets interdits illisibles (carnet injoignable sans fiche gardée, liste de carnet absente) : on génère, avec un
   avertissement (en-tête `X-Gazette-Filtre-Incomplet`, bandeau orange à l'écran) ;
 - photo dont Immich n'a pas dit qui elle montre : Immich relu au moment de générer ; toujours illisible → refus (503) ;
@@ -46,7 +46,7 @@ def test_carnet_injoignable_sans_fiche_gardee_avertit(fiche_monter):
     assert r.status_code == 200 and ENTETE not in r.headers          # carnet répond : pas d'avertissement
     _carnet_en_panne()
     r = c.post(f"/api/recidives/{rid}/rumeurs", json={})
-    assert r.status_code == 200 and r.json()["propositions"]          # on génère quand même (choix de Julien)
+    assert r.status_code == 200 and r.json()["propositions"]          # on génère quand même (choix du propriétaire)
     msg = unquote(r.headers[ENTETE])
     assert "sujets interdits" in msg and "carnet injoignable" in msg
 

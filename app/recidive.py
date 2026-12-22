@@ -8,7 +8,7 @@ Règles (dossier, ajout du 17/11/2026, arbitrées après le conseil du même jou
   (rubrique « Anciens scandales »), pas encore publiées d'abord, réparties sur les décennies, au hasard dans chaque
   décennie, puis en variant les années ; déjà publiées seulement s'il n'en reste plus.
 - Aucune photo dans la fenêtre : pas de Récidive, le séjour garde la Gazette.
-- Légendes de gabarit, modifiables à la relecture. 0.9.1 : Julien décrit une photo en quelques mots, l'IA locale
+- Légendes de gabarit, modifiables à la relecture. 0.9.1 : le propriétaire décrit une photo en quelques mots, l'IA locale
   (ollama.py) propose 5 titres de 60 caractères au plus pour la légende ou le gros titre de la une ; il en choisit un
   ou écrit le sien. Relecture et approbation obligatoires avant impression.
 Aucune date de naissance dans ce journal."""
@@ -121,7 +121,7 @@ def legende(photo: dict, avec_gens: bool = True) -> str:
 
 
 def est_gabarit(photo: dict) -> bool:
-    """0.24.2 : la légende est encore celle du gabarit (avec ou sans les personnes) : pas retouchée par Julien."""
+    """0.24.2 : la légende est encore celle du gabarit (avec ou sans les personnes) : pas retouchée par le propriétaire."""
     return (photo.get("legende") or "") in {legende(photo), legende(photo, avec_gens=False)}
 
 
@@ -203,7 +203,7 @@ def choisir(recentes: list[dict], scandales: list[dict] | None, publies: set[str
         q["legende"] = p.get("legende") or legende(q)
         q["retiree"] = False
         q["cadrage"] = p.get("cadrage") or "haut"
-        q["description"] = p.get("description", "")          # 0.9.1 : ce que Julien voit sur la photo (pour l'IA)
+        q["description"] = p.get("description", "")          # 0.9.1 : ce que le propriétaire voit sur la photo (pour l'IA)
         q["propositions"] = list(p.get("propositions") or [])
         if "contexte" in p:                                    # 0.12 : albums et personnes d'Immich, déjà lus
             q["contexte"] = p["contexte"]

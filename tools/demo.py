@@ -97,6 +97,8 @@ def ollama_simule(chemin: str, corps: dict | None):
     """0.9.1 : l'IA du PC simulée (titres fixes). 0.22 : d'autres titres avec le second modèle (« Autres propositions »)."""
     if corps is None:
         return {"models": [{"name": "qwen2.5:7b"}, {"name": "qwen2.5:14b"}]}
+    if "Texte à réécrire" in corps.get("prompt", ""):     # 0.38 : textes de Good Evening Europe!
+        return {"response": "1. Le salon avait raison\n2. Douze points pour la maison\n3. L'Europe n'a rien compris"}
     if corps.get("model") == "qwen2.5:14b":
         return {"response": "1. Lou sort enfin du silence\n2. La vérité éclate sur la plage\n3. Révélations à l'heure de la sieste\n"
                             "4. Les aveux du parasol\n5. Un été sous haute surveillance"}

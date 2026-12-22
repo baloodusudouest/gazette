@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from app.rendu import CHROMIUM
+
 pw = pytest.importorskip("playwright.sync_api")
 STATIQUE = Path(__file__).resolve().parents[1] / "app" / "static" / "index.html"
 pytestmark = pytest.mark.skipif(not STATIQUE.exists(), reason="interface non compilée (cd frontend && npx vite build)")
@@ -44,7 +46,7 @@ def adresse(tmp_path_factory):
 def navigateur():
     with pw.sync_playwright() as p:
         try:
-            b = p.chromium.launch(args=["--no-sandbox"])
+            b = p.chromium.launch(args=CHROMIUM)
         except Exception as ex:  # noqa: BLE001
             pytest.skip(f"Chromium absent : {ex}")
         yield b
@@ -949,10 +951,11 @@ def test_journal_commun_reprend_l_ancien_historique(navigateur, adresse, taille)
     page, erreurs = ouvrir(navigateur, adresse, taille, "#/reglages")
     journal = page.get_by_role("region", name="Journal")
     journal.get_by_role("heading", name="Journal").wait_for()
+    ligne = journal.locator("li", has_text=f"reprise de démonstration {taille}")
+    ligne.wait_for(state="attached")          # la liste est lue : le bloc repliable ou non est alors décidé
     resume = journal.locator("details[data-repliable]:not([open]) > summary")
     if resume.count():
         resume.first.click()
-    ligne = journal.locator("li", has_text=f"reprise de démonstration {taille}")
     ligne.wait_for()
     assert "Préparation d'une Gazette" in texte(ligne)
     assert ligne.get_by_role("button", name=re.compile("Annuler")).count() == 0            # une ancienne ligne ne s'annule pas
@@ -1056,3 +1059,31 @@ def test_a_traiter_dossier_de_donnees_qui_refuse_l_ecriture(navigateur, adresse,
     assert page.locator("#donnees").count() == 0
     assert erreurs == []
     page.close()
+
+
+@pytest.mark.parametrize("taille", TAILLES)
+def test_eurovision_textes_reecrits_par_l_ia_038(navigateur, adresse, taille):
+    """0.38 : un ton, « Réécrire avec l'IA », choisir une proposition, puis revenir au texte calculé."""
+    page, erreurs = ouvrir(navigateur, adresse, taille, "#/a-traiter")
+    page.get_by_role("button", name="Good Evening Europe!").click()
+    page.get_by_role("link", name="Finale de démonstration · N° 2027 · Eurovision · Finale").click()
+    bloc = page.get_by_role("region", name="Textes du livret")
+    bouton = bloc.get_by_role("button", name="Réécrire avec l’IA")
+    bouton.click(force=True)                                    # sans ton (aria-disabled) : le bouton dit pourquoi
+    bloc.get_by_text("Choisis d’abord un ton.").wait_for()
+    ton = bloc.get_by_role("button", name="Commentateur télé")
+    ton.click()
+    assert ton.get_attribute("aria-pressed") == "true"
+    bouton.click()
+    bloc.get_by_text("8 textes à choisir").wait_for()
+    titre = bloc.get_by_role("listitem", name="Gros titre de la une")
+    titre.get_by_role("button", name="Le salon avait raison").click()
+    titre.get_by_text("· réécrit").wait_for()
+    sans_debordement(page)
+    titre.get_by_role("button", name="Revenir au texte calculé").click()
+    titre.get_by_text("Barnabé avait tout vu venir").wait_for()
+    autre = bloc.get_by_role("listitem", name="Gros titre de la page 2")
+    autre.get_by_role("button", name="Garder l’actuel").click()
+    bloc.get_by_text("6 textes à choisir").wait_for()
+    sans_debordement(page)
+    assert erreurs == []

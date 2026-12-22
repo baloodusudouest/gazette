@@ -27,13 +27,13 @@ CHAMPS = {
     "signature": ("Signature des hôtes", "Au bas du mot des hôtes.", 60),
     "mot_modele": ("Mot des hôtes par défaut", "{date}, {prenom} et {chez} sont remplacés ; une ligne vide sépare les paragraphes.", 1500),
     "accent": ("Couleur d'accent", "Titres de rubrique, chiffres, lettrine (#RRGGBB).", 7),
-    # 0.18 : La Récidive (publication à scandale dès le 2e séjour) — réglages généraux (demande de Julien du 17/11)
+    # 0.18 : La Récidive (publication à scandale dès le 2e séjour) — réglages généraux (demande du propriétaire du 17/11)
     "r_titre": ("Titre du magazine", "Le grand titre de la une de La Récidive.", 40),
     "r_accroche_femme": ("Accroche sous le titre (femme)", "{prenom} est remplacé ; modifiable dans chaque édition.", 80),
     "r_accroche_homme": ("Accroche sous le titre (homme)", "{prenom} est remplacé ; modifiable dans chaque édition.", 80),
     "r_accroche_autre": ("Accroche sous le titre (genre inconnu)", "{prenom} est remplacé ; sans « il » ni « elle ».", 80),
     "r_mot_modele": ("Droit de réponse par défaut", "Le mot des hôtes de la page 4 ; {salut} (« Chère Camille », « Cher Paul ») et {prenom} sont remplacés ; une ligne vide sépare les paragraphes.", 1500),
-    # 0.22 : second modèle de l'IA du PC, pour « Autres propositions » (choix de Julien du 18/11 : on génère avec le
+    # 0.22 : second modèle de l'IA du PC, pour « Autres propositions » (choix du propriétaire du 18/11 : on génère avec le
     # modèle habituel, GAZETTE_OLLAMA_MODELE, on régénère avec celui-ci). Un réglage de Gazette, pas de la stack.
     # 0.28 : « Good Evening Europe! », l'édition spéciale Eurovision (un numéro par soirée Douze points clôturée)
     "e_titre": ("Titre du magazine Eurovision", "Le grand titre de l'édition spéciale ; le dernier mot est en rose.", 40),

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import html
+import re
 from typing import Callable
 
 from . import eurovision as E
@@ -50,6 +51,7 @@ p,h1,h2,h3{margin:0}
 .duo-vide b{position:relative;font-family:'Anton',sans-serif;font-weight:400;font-size:var(--tv,40px);line-height:1;color:var(--a)}
 .duo-vide span{position:relative;font-family:'Oswald',sans-serif;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.08em}
 .kick{align-self:flex-start;background:var(--n);color:#fff;font-family:'Oswald',sans-serif;font-weight:700;font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:3px 9px;transform:rotate(-2deg)}
+.hl,h2.gros,.txt,.liste .c{overflow-wrap:anywhere}
 .hl{font-family:'Anton',sans-serif;font-weight:400;font-size:calc(var(--t,38px)*var(--k,1));line-height:1;text-transform:uppercase;text-wrap:balance}
 .txt{font-size:calc(15px*var(--k,1));line-height:1.4}
 .txt b{font-weight:600}
@@ -277,6 +279,96 @@ def _pays(g: dict, cid) -> str:
         return "?"
 
 
+# ---------------------------------------------------------------- 0.38 : gros titres et remarques
+# Une seule source : le rendu imprime le texte choisi à la relecture (`g["textes"]`), sinon le texte calculé d'ici.
+# Longueurs maximales : ce que la place du livret accepte (la demande à l'IA et le choix les respectent).
+
+def calcules(g: dict) -> dict[str, dict]:
+    """Les gros titres et les remarques de ce numéro, calculés : {clé: {nom, sorte, page, maxi, html}}."""
+    j, inv, qualif = g["j"], g["une"], g["livret"] == "qualifies"
+    ch = g["chansons"]
+    res: dict[str, dict] = {}
+
+    def poser(cle, nom, sorte, page, maxi, contenu):
+        if contenu:
+            res[cle] = {"nom": nom, "sorte": sorte, "page": page, "maxi": maxi, "html": contenu}
+
+    if inv:
+        if qualif:
+            titre = f"{inv['prenom']} a le flair"
+            texte = (f"<b>{inv.get('trouves')} qualifiés sur {inv.get('sur') or 10}</b> trouvés dans son top 10. "
+                     "Personne n'a fait mieux ce soir.")
+        else:
+            titre = f"{inv['prenom']} avait tout vu venir"
+            texte = (f"Son classement n'était, en moyenne, qu'à <b>{e(E.places(inv.get('ecart')))}</b> du vrai classement "
+                     "final. Personne n'a fait mieux ce soir.")
+    else:
+        titre, texte = (j.get("soiree") or {}).get("nom") or "La soirée", ""
+    poser("une_titre", "Gros titre de la une", "titre", 1, 45, e(titre))
+    poser("une_texte", "Remarque de la une", "remarque", 1, 170, texte)
+
+    def note_mieux(ids):
+        if not ids:
+            return ""
+        c = ch.get(int(ids[0])) or {}
+        ec = (c.get("ecart") or {}).get("rang")
+        return f"{c.get('pays', '?')}, pile à sa place." if ec == 0 else f"{c.get('pays', '?')}, à {E.places(ec)} près."
+
+    def note_rate(ids):
+        if not ids:
+            return ""
+        c = ch.get(int(ids[0])) or {}
+        m, o = (c.get("maison") or {}).get("rang"), (c.get("officiel") or {}).get("rang")
+        if m is None or o is None:
+            return ""
+        return f"{c.get('pays', '?')}, {E.places(abs(float(m) - float(o)))} plus {'haut' if o < m else 'bas'} que chez nous."
+
+    if qualif:
+        demi = j.get("demi") or {}
+        top, qualifies = demi.get("notre_top") or [], demi.get("qualifies") or []
+        pleure, deteste = demi.get("pleure") or [], demi.get("deteste") or []
+        poser("p2_titre", "Gros titre de la page 2", "titre", 2, 40,
+              f"Nos {len(top[:10]) or 10} contre les {len(qualifies) or 10} de l'Europe")
+        if pleure or deteste:
+            poser("p3_pleure", "Remarque « On les pleure »", "remarque", 3, 70,
+                  "Dans notre top 10, éliminés quand même." if pleure else "Aucun : tout notre top 10 est passé.")
+            poser("p3_deteste", "Remarque « On les déteste »", "remarque", 3, 70,
+                  "Tout en bas chez nous, qualifiés malgré nous." if deteste else "Aucun : la maison a bon goût.")
+        poser("p4_titre", "Gros titre de la page 4", "titre", 4, 32, 'Les jumeaux <span class="ac">de vote</span>')
+        poser("p4_intro", "Remarque de la page 4", "remarque", 4, 130,
+              "Douze points cherche pour chacun la personne qui a fait le classement le plus proche du sien.")
+    else:
+        droite = "jury et public réunis" if (j.get("soiree") or {}).get("avec_jury_officiel") else "le vote du public"
+        poser("p2_titre", "Gros titre de la page 2", "titre", 2, 40, "Le salon contre l'Europe")
+        poser("p2_intro", "Remarque de la page 2", "remarque", 2, 170,
+              e(f"À gauche, le podium de la maison, fait des classements de chacun. À droite, celui de l'Europe, {droite}."))
+        poser("p3_mieux", "Remarque « Bien vu ! »", "remarque", 3, 70, e(note_mieux(j.get("mieux_devines") or [])))
+        poser("p3_rate", "Remarque « Raté ! »", "remarque", 3, 70, e(note_rate(j.get("plus_rates") or [])))
+        poser("p4_titre", "Gros titre de la page 4", "titre", 4, 26, 'Les jumeaux <span class="ac">de vote</span>')
+        poser("p4_intro", "Remarque de la page 4", "remarque", 4, 160,
+              "Chaque soir de concours, Douze points cherche pour chacun la personne qui a fait le classement le plus "
+              "proche du sien. Voici les duos de la soirée.")
+    return res
+
+
+def en_clair(contenu: str) -> str:
+    """Un texte calculé sans sa mise en forme, pour l'écran et pour l'IA."""
+    return html.unescape(re.sub(r"<[^>]+>", "", contenu))
+
+
+def _texte(g: dict, cle: str) -> str:
+    """Le HTML à imprimer : le texte choisi à la relecture (échappé), sinon le texte calculé."""
+    choisi = g["textes"].get(cle)
+    if choisi:
+        return _titre_mast(choisi) if cle == "p4_titre" else e(choisi)
+    return (g["calcules"].get(cle) or {}).get("html", "")
+
+
+def _titre_une(g: dict) -> str:
+    """Le gros titre de la une en clair (sa longueur règle sa taille)."""
+    return g["textes"].get("une_titre") or en_clair(g["calcules"]["une_titre"]["html"])
+
+
 # ---------------------------------------------------------------- page 1 (la une), commune aux deux livrets
 
 def _photo_duo(g: dict, cle: str, photo: str, haut: str, nom: str, taille_vide: str = "40px") -> str:
@@ -299,26 +391,20 @@ def page1(g: dict) -> str:
              f'{pastille}{f"<span class=tag>{etiquette}</span>" if etiquette else ""}</div>')
     inv = g["une"]
     qualif = g["livret"] == "qualifies"
+    titre = _titre_une(g)
     if inv:
-        if qualif:
-            kick, titre = "Le meilleur flair", f"{inv['prenom']} a le flair"
-            texte = (f"<b>{inv.get('trouves')} qualifiés sur {inv.get('sur') or 10}</b> trouvés dans son top 10. "
-                     "Personne n'a fait mieux ce soir.")
-        else:
-            kick, titre = "Le plus proche du vrai", f"{inv['prenom']} avait tout vu venir"
-            texte = (f"Son classement n'était, en moyenne, qu'à <b>{e(E.places(inv.get('ecart')))}</b> du vrai classement "
-                     "final. Personne n'a fait mieux ce soir.")
+        kick = "Le meilleur flair" if qualif else "Le plus proche du vrai"
         duo = E.duo_de(j, inv["id"], g["duos"])
         nom_duo = E.noms_duo(j, duo["cle"]) if duo else inv["prenom"]
         cote = (f'<div style="flex:0 0 150px;display:flex;flex-direction:column;gap:4px" data-bloc="duo-une">'
                 f'{_photo_duo(g, duo["cle"] if duo else "", duo["photo"] if duo else "", "flex:1 1 auto;min-height:140px", nom_duo if duo else inv["prenom"], "44px")}'
                 f'<span class="note">{"Sa photo de duo de la soirée" if duo and duo["photo"] else "Pas de photo de duo ce soir"}</span></div>')
         bloc = (f'<div style="display:flex;gap:16px;align-items:stretch" data-bloc="invite-une"><div style="flex:1 1 0;display:flex;flex-direction:column;gap:6px;min-width:0">'
-                f'<span class="kick">{kick}</span><h2 class="hl" style="--t:{_taille_hl(titre)}">{e(titre)}</h2>'
-                f'<p class="txt">{texte}</p></div>{cote}</div>')
+                f'<span class="kick">{kick}</span><h2 class="hl" style="--t:{_taille_hl(titre)}">{_texte(g, "une_titre")}</h2>'
+                f'<p class="txt">{_texte(g, "une_texte")}</p></div>{cote}</div>')
     else:
         bloc = (f'<div data-bloc="invite-une" style="display:flex;flex-direction:column;gap:6px"><span class="kick">Ce soir chez nous</span>'
-                f'<h2 class="hl" style="--t:34px">{e((j.get("soiree") or {}).get("nom") or "La soirée")}</h2></div>')
+                f'<h2 class="hl" style="--t:34px">{_texte(g, "une_titre")}</h2></div>')
     if qualif:
         demi = j.get("demi") or {}
         top = demi.get("notre_top") or []
@@ -371,8 +457,6 @@ def f_page2(g: dict) -> str:
     pm, po = j.get("podium_maison") or [], j.get("podium_officiel") or []
     ch = g["chansons"]
     jury = E.avec_jury(j)
-    droite = "jury et public réunis" if (j.get("soiree") or {}).get("avec_jury_officiel") else "le vote du public"
-    intro = (f"À gauche, le podium de la maison, fait des classements de chacun. À droite, celui de l'Europe, {droite}.")
     gauche = _podium(g, pm, lambda c: (ch.get(int(c)) or {}).get("maison", {}).get("points"), False)
     droit = _podium(g, po, lambda c: (ch.get(int(c)) or {}).get("officiel", {}).get("total"), True)
     communs = len(set(pm[:3]) & set(po[:3]))
@@ -398,7 +482,7 @@ def f_page2(g: dict) -> str:
 {_tete(g, 2)}
 <div class="int">
 <div data-bloc="intro" style="display:flex;flex-direction:column;gap:4px"><span class="sur2">Le match des podiums</span>
-<h2 class="gros" style="--t:42px">Le salon contre l'Europe</h2><p class="txt">{e(intro)}</p></div>
+<h2 class="gros" style="--t:42px">{_texte(g, "p2_titre")}</h2><p class="txt">{_texte(g, "p2_intro")}</p></div>
 <div class="deux" data-bloc="podiums"><div><div class="bloc-t rose">Chez nous</div>{gauche}</div><div><div class="bloc-t">Le vrai résultat</div>{droit}</div></div>
 {votes}
 <div class="verdict" data-bloc="verdict" style="margin:auto 0 34px"><b>Le verdict de la rédaction</b><div class="chif">{''.join(cases)}</div></div>
@@ -421,30 +505,13 @@ def _comms(g: dict) -> str:
 
 def f_page3(g: dict) -> str:
     j = g["j"]
-    ch = g["chansons"]
     mieux, rates = j.get("mieux_devines") or [], j.get("plus_rates") or []
     blocs = []
     if mieux or rates:
-        def note_mieux():
-            if not mieux:
-                return ""
-            c = ch.get(int(mieux[0])) or {}
-            ec = (c.get("ecart") or {}).get("rang")
-            return f"{c.get('pays', '?')}, pile à sa place." if ec == 0 else f"{c.get('pays', '?')}, à {E.places(ec)} près."
-
-        def note_rate():
-            if not rates:
-                return ""
-            c = ch.get(int(rates[0])) or {}
-            m, o = (c.get("maison") or {}).get("rang"), (c.get("officiel") or {}).get("rang")
-            if m is None or o is None:
-                return ""
-            ec = abs(float(m) - float(o))
-            return f"{c.get('pays', '?')}, {E.places(ec)} plus {'haut' if o < m else 'bas'} que chez nous."
         g_ = (f'<div class="liste"><div class="t"><b>Bien vu !</b><span>nous · vrai</span></div>'
-              f'{"".join(_ligne_rang(g, x) for x in mieux[:3])}<span class="c">{e(note_mieux())}</span></div>')
+              f'{"".join(_ligne_rang(g, x) for x in mieux[:3])}<span class="c">{_texte(g, "p3_mieux")}</span></div>')
         d_ = (f'<div class="liste"><div class="t" style="border-color:var(--a)"><b class="ac">Raté !</b><span>nous · vrai</span></div>'
-              f'{"".join(_ligne_rang(g, x) for x in rates[:3])}<span class="c">{e(note_rate())}</span></div>')
+              f'{"".join(_ligne_rang(g, x) for x in rates[:3])}<span class="c">{_texte(g, "p3_rate")}</span></div>')
         blocs.append(f'<div class="deux" style="gap:14px" data-bloc="devines">{g_}{d_}</div>')
     haut = g["palmares"]
     if haut:
@@ -493,8 +560,8 @@ def f_page4(g: dict) -> str:
     return f"""<section class="page" data-page="4">
 {_tete(g, 4)}
 <div class="int" style="gap:12px">
-<div data-bloc="titre-jumeaux" style="display:flex;flex-direction:column;gap:4px"><h2 class="gros" style="--t:44px">Les jumeaux <span class="ac">de vote</span></h2>
-<p class="txt">Chaque soir de concours, Douze points cherche pour chacun la personne qui a fait le classement le plus proche du sien. Voici les duos de la soirée.</p></div>
+<div data-bloc="titre-jumeaux" style="display:flex;flex-direction:column;gap:4px"><h2 class="gros" style="--t:44px">{_texte(g, "p4_titre")}</h2>
+<p class="txt">{_texte(g, "p4_intro")}</p></div>
 {_jumeaux(g, "finale")}
 {_bas(g, 84)}
 </div></section>"""
@@ -527,7 +594,7 @@ def q_page2(g: dict) -> str:
 {_tete(g, 2)}
 <div class="int" style="gap:12px">
 <div data-bloc="intro" style="display:flex;flex-direction:column;gap:4px"><span class="sur2">Qui passe en finale ?</span>
-<h2 class="gros" style="--t:40px">Nos {len(top[:10]) or 10} contre les {len(qualifies) or 10} de l'Europe</h2></div>
+<h2 class="gros" style="--t:40px">{_texte(g, "p2_titre")}</h2></div>
 <div class="deux" data-bloc="qualifies"><div style="display:flex;flex-direction:column;gap:3px"><div class="bloc-t rose">Nos 10 premiers</div>{gauche}</div>
 <div style="display:flex;flex-direction:column;gap:3px"><div class="bloc-t">Les {len(qualifies) or 10} qualifiés</div>{droite}
 <span class="note" style="margin-top:4px">Ordre alphabétique : les places seront connues après la finale.</span></div></div>
@@ -546,9 +613,9 @@ def q_page3(g: dict) -> str:
     pleure, deteste = demi.get("pleure") or [], demi.get("deteste") or []
     if pleure or deteste:
         g_ = (f'<div class="liste"><div class="t" style="border-color:var(--a)"><b class="ac">On les pleure</b></div>{lignes(pleure)}'
-              f'<span class="c">{"Dans notre top 10, éliminés quand même." if pleure else "Aucun : tout notre top 10 est passé."}</span></div>')
+              f'<span class="c">{_texte(g, "p3_pleure")}</span></div>')
         d_ = (f'<div class="liste"><div class="t"><b>On les déteste</b></div>{lignes(deteste)}'
-              f'<span class="c">{"Tout en bas chez nous, qualifiés malgré nous." if deteste else "Aucun : la maison a bon goût."}</span></div>')
+              f'<span class="c">{_texte(g, "p3_deteste")}</span></div>')
         blocs.append(f'<div class="deux" style="gap:14px" data-bloc="pleure">{g_}{d_}</div>')
     haut = g["palmares"]
     if haut:
@@ -583,8 +650,8 @@ def q_page4(g: dict) -> str:
     return f"""<section class="page" data-page="4">
 {_tete(g, 4)}
 <div class="int" style="gap:11px">
-<div data-bloc="titre-jumeaux" style="display:flex;flex-direction:column;gap:4px"><h2 class="gros" style="--t:36px">Les jumeaux <span class="ac">de vote</span></h2>
-<p class="txt" style="font-size:calc(14px*var(--k,1))">Douze points cherche pour chacun la personne qui a fait le classement le plus proche du sien.</p></div>
+<div data-bloc="titre-jumeaux" style="display:flex;flex-direction:column;gap:4px"><h2 class="gros" style="--t:36px">{_texte(g, "p4_titre")}</h2>
+<p class="txt" style="font-size:calc(14px*var(--k,1))">{_texte(g, "p4_intro")}</p></div>
 {_jumeaux(g, "qualifies")}
 {rdv}
 <p class="note" data-bloc="phrase">Le classement exact de cette demi-finale n'est publié qu'après la finale : il arrivera dans la fiche PDF de la soirée (Douze points), envoyée à chacun dès qu'il sera connu.</p>
@@ -600,13 +667,16 @@ def donnees(numero: dict, titre: str, images: dict[str, bytes | None], duo_image
     j = numero["journal"]
     gardees = numero.get("images") or {}
     vues = {s: o for s, o in images.items() if o and gardees.get(s, True)}
-    return {
+    g = {
         "j": j, "titre": titre, "numero": numero.get("numero_main") or E.numero_defaut(j),
         "date": E.date_longue((j.get("soiree") or {}).get("date") or ""), "livret": E.livret(j),
         "chansons": E.chansons(j), "images": vues, "image_une": E.image_une(gardees, [s for s in vues]),
         "duo_image": duo_image, "duos": numero.get("duos") or [], "une": E.invite_une(j),
         "palmares": E.haut_palmares(j), "commentaires": E.commentaires_vus(j, numero.get("commentaires") or []),
+        "textes": numero.get("textes") or {},
     }
+    g["calcules"] = calcules(g)
+    return g
 
 
 def document(g: dict, mode: str = "impose") -> str:

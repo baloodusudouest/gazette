@@ -382,7 +382,7 @@ def _largeurs_du_titre(titre: str) -> dict:
     doc = _rendre_titre(titre, _png(400, 100))
     with sync_playwright() as pw:
         try:
-            nav = pw.chromium.launch(args=["--no-sandbox"])
+            nav = pw.chromium.launch(args=rendu.CHROMIUM)
         except Exception as ex:  # noqa: BLE001
             pytest.skip(f"Chromium absent : {str(ex).splitlines()[0][:100]}")
         try:

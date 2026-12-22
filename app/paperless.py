@@ -37,7 +37,7 @@ from pathlib import Path
 
 log = logging.getLogger("maison.paperless")
 
-VERSION_SOCLE = "0.17.1"      # version du socle d'où vient ce fichier ; écrite par tools/diffuser_maison.py
+VERSION_SOCLE = "0.18.1"      # version du socle d'où vient ce fichier ; écrite par tools/diffuser_maison.py
 VERSION = VERSION_SOCLE       # ancien nom, gardé
 VERSION_API = 10              # relevée par la sonde du 21/11/2026 (Paperless-ngx 3.5.1)
 DELAI_S = 10.0                # délai d'une requête
@@ -119,6 +119,50 @@ def md5(octets: bytes) -> str:
     return hashlib.md5(octets).hexdigest()                 # noqa: S324 — empreinte d'identité, pas de sécurité
 
 
+_PREFIXE_EMPREINTE = re.compile(r"^(md5|sha-?256)\s*[:=]\s*", re.I)
+
+
+def sha256(octets: bytes) -> str:
+    """Empreinte SHA-256 (64 caractères) : celle que Paperless 3.x peut garder à la place du MD5."""
+    return hashlib.sha256(octets).hexdigest()
+
+
+def forme_empreinte(valeur: str | None) -> tuple[str, str] | None:
+    """(algorithme, empreinte nue en minuscules) d'une empreinte rendue par Paperless, ou None si la forme est inconnue.
+    Un préfixe « md5: » ou « sha256: » éventuel est retiré ; l'algorithme se lit sur la LONGUEUR (32 : MD5, 64 :
+    SHA-256) et doit s'accorder au préfixe s'il y en a un. Tout le reste (autre longueur, caractères non
+    hexadécimaux, préfixe qui contredit la longueur, autre algorithme) est inconnu."""
+    v = (valeur or "").strip()
+    m = _PREFIXE_EMPREINTE.match(v)
+    annonce = None
+    if m:
+        annonce = "sha256" if m.group(1).lower().startswith("sha") else "md5"
+        v = v[m.end():].strip()
+    v = v.lower()
+    if not re.fullmatch(r"[0-9a-f]+", v):
+        return None
+    algo = {32: "md5", 64: "sha256"}.get(len(v))
+    if algo is None or (annonce and annonce != algo):
+        return None
+    return algo, v
+
+
+def empreinte_comme(octets: bytes, valeur: str | None) -> str | None:
+    """L'empreinte de ces octets dans la MÊME forme que `valeur` (celle que Paperless rend : MD5 ou SHA-256), nue, en
+    minuscules ; None si la forme de `valeur` est inconnue."""
+    f = forme_empreinte(valeur)
+    if f is None:
+        return None
+    return sha256(octets) if f[0] == "sha256" else md5(octets)
+
+
+def meme_empreinte(octets: bytes, valeur_paperless: str | None) -> bool:
+    """Ces octets sont-ils l'original que Paperless a gardé ? Compare dans l'algorithme de Paperless (MD5 ou SHA-256,
+    lu sur la longueur, préfixe ignoré). Jamais égal sur une forme inconnue ou vide."""
+    f = forme_empreinte(valeur_paperless)
+    return f is not None and empreinte_comme(octets, valeur_paperless) == f[1]
+
+
 def nom_ascii(nom: str | None, defaut: str = "document.pdf") -> str:
     """socle 0.16.0 : nom de fichier sûr pour le multipart (lettres, chiffres, . _ -), au plus 60 caractères. Le vrai
     nom ne passe que dans le titre (borné). Guillemets, retours à la ligne et accents cassaient l'envoi."""
@@ -193,6 +237,8 @@ class Paperless:
         self.transport = transport or transport_urllib
         self._cache: dict[str, tuple[float, dict]] = {}
         self.version_vue: str | None = None
+        self._forme_vue: str | None = None          # 0.17.5 : « md5 » ou « sha256 », vu dans une réponse de Paperless
+        self._prefixe_vu: bool | None = None        # 0.17.6 : l'empreinte vue portait-elle « md5: » / « sha256: » ? None : pas vue
 
     # ---------------------------------------------------------------- état
     @property
@@ -313,18 +359,43 @@ class Paperless:
 
     # ---------------------------------------------------------------- empreintes et droits (socle 0.16.0)
     def chercher_empreinte(self, empreinte: str) -> int | None:
-        """Numéro du document (visible par ce compte) dont l'original a cette empreinte MD5, sinon None. Sert à ne
-        jamais renvoyer un fichier déjà là (délai dépassé, redémarrage) et à relier à nouveau après une restauration."""
+        """Numéro du document (visible par ce compte) dont l'original a cette empreinte (MD5 ou SHA-256, telle que
+        Paperless la garde), sinon None. Sert à ne jamais renvoyer un fichier déjà là (délai dépassé, redémarrage) et à
+        relier à nouveau après une restauration. Pour des octets, préférer `chercher_octets`."""
         if not empreinte:
             return None
         d = self._appel("GET", f"/api/documents/?checksum__iexact={self._q(empreinte)}&page_size=5&fields=id")
         ids = [o["id"] for o in (d or {}).get("results", [])]
         return ids[0] if ids else None
 
+    def chercher_octets(self, octets: bytes) -> int | None:
+        """0.17.5 : le document dont l'original est ce fichier, cherché par la forme que Paperless garde : celle déjà
+        vue sur ce compte d'abord (`empreinte_originale`), l'autre ensuite (MD5 puis SHA-256 au premier appel).
+        0.17.6 : la valeur gardée peut porter un préfixe (« sha256:… ») et le filtre `checksum__iexact` compare la valeur
+        telle quelle : si `empreinte_originale` a vu un préfixe, on cherche avec le même préfixe ; s'il a vu une valeur
+        nue, nue ; sans rien vu, nue d'abord, préfixée ensuite (jusqu'à quatre requêtes, au premier appel seulement)."""
+        algos = [("sha256", sha256), ("md5", md5)] if self._forme_vue == "sha256" else [("md5", md5), ("sha256", sha256)]
+        if self._prefixe_vu is None:
+            formes = [False, True]
+        else:
+            formes = [self._prefixe_vu]
+        for prefixe in formes:
+            for nom, calcul in algos:
+                doc = self.chercher_empreinte((nom + ":" if prefixe else "") + calcul(octets))
+                if doc:
+                    return doc
+        return None
+
     def empreinte_originale(self, doc_id: int) -> str | None:
-        """MD5 de l'original gardé par Paperless (`/metadata/`, champ `original_checksum`)."""
+        """Empreinte de l'original gardé par Paperless (`/metadata/`, champ `original_checksum`) : MD5 ou, sur
+        Paperless 3.x, SHA-256, éventuellement préfixée ; telle que rendue (comparer avec `meme_empreinte`)."""
         d = self._appel("GET", f"/api/documents/{int(doc_id)}/metadata/") or {}
-        return d.get("original_checksum") or None
+        valeur = d.get("original_checksum") or None
+        f = forme_empreinte(valeur)
+        if f:
+            self._forme_vue = f[0]
+            self._prefixe_vu = bool(_PREFIXE_EMPREINTE.match((valeur or "").strip()))
+        return valeur
 
     def droits(self) -> set[str]:
         """Droits du compte de l'appli (`/api/ui_settings/`, liste `permissions`, ex. « change_document »)."""
@@ -559,8 +630,9 @@ class FileEnvois:
     def _deja_la(self, e: dict) -> int | None:
         """Le document est-il déjà dans Paperless ? Par le titre, puis (0.16.0) par l'empreinte de la source."""
         doc = self.client.chercher_titre(e["titre"])
-        if not doc and e.get("md5"):
-            doc = self.client.chercher_empreinte(e["md5"])
+        for cle in ("md5", "sha256"):                      # enregistrements d'avant 0.17.5 : « md5 » seul
+            if not doc and e.get(cle):
+                doc = self.client.chercher_empreinte(e[cle])
         return doc
 
     def _traiter(self, e: dict) -> bool:
@@ -586,12 +658,13 @@ class FileEnvois:
         pdf = self.lire_source(e["source"])
         if not pdf:
             raise RuntimeError("source introuvable")
-        empreinte = md5(pdf)
-        if e.get("md5") != empreinte:
-            self._modifier(e["cle"], md5=empreinte)
-            e = dict(e, md5=empreinte)
+        empreintes = {"md5": md5(pdf), "sha256": sha256(pdf)}
+        if any(e.get(k) != v for k, v in empreintes.items()):
+            self._modifier(e["cle"], **empreintes)           # « md5 » reste écrit : les anciens enregistrements le lisent
+            e = {**e, **empreintes}
         # 0.16.0 : même fichier déjà rangé (autre titre, autre appli, envoi d'avant un redémarrage) : relié, pas renvoyé
-        doc = self.client.chercher_empreinte(empreinte)
+        # 0.17.5 : cherché par la forme que Paperless garde (MD5 ou SHA-256)
+        doc = self.client.chercher_octets(pdf)
         if doc:
             return self._ranger(e, doc)
         if not accepte_par_paperless(pdf):
@@ -647,4 +720,4 @@ def declarer_service(services, client: Paperless, file: FileEnvois | None, *, li
                      reglage=reglage,
                      derniere_ecriture=(lambda: file.resume()["dernier_range"]) if file is not None else None)
     return services
-# empreinte: 0f59975a81b5a08e
+# empreinte: 045932e777f8fd6a

@@ -1,4 +1,4 @@
-"""0.22 : régénérer avec un second modèle (choix de Julien du 18/11/2026 : on génère avec le modèle habituel,
+"""0.22 : régénérer avec un second modèle (choix du propriétaire du 18/11/2026 : on génère avec le modèle habituel,
 GAZETTE_OLLAMA_MODELE, on régénère avec le réglage « modele_second »). Données inventées."""
 import pytest
 

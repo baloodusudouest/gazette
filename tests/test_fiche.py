@@ -298,7 +298,7 @@ def test_approbation_marque_les_pepites_parues(fiche_monter):
         "1. Selon nos sources, Camille joue du ukulélé aux poules.\n2. Exclusif : Camille imite les mouettes."))
     props = c.post(f"/api/recidives/{rid}/rumeurs", json={}).json()["propositions"]
     tirage = main.ETAT["base"].tirages("recidive", rid)[-1]["pepites"]
-    # Julien retouche un peu la rumeur choisie, puis approuve
+    # le propriétaire retouche un peu la rumeur choisie, puis approuve
     c.put(f"/api/recidives/{rid}", json={"rumeurs": [props[0] + " Incroyable !"]})
     rep = c.post(f"/api/recidives/{rid}/approuver").json()
     assert rep["ok"] and "notée(s) « parue »" in rep["fiche"]

@@ -1,7 +1,7 @@
 <script>
   // Sous la fiche « Banque d'inspiration » de Connexion (0.37.0, ex-bloc de Réglages) : ce que la banque contient, Importer,
   // Exporter, Vider (par sorte) et Tout vider. Vider et Tout vider sont des BoutonMaintenu (appui maintenu sur PC, deux temps
-  // sur écran tactile), jamais une question du navigateur. Rien ne s'imprime sans le choix de Julien dans l'éditeur.
+  // sur écran tactile), jamais une question du navigateur. Rien ne s'imprime sans le choix du propriétaire dans l'éditeur.
   import { onMount } from 'svelte'
   import Upload from '@lucide/svelte/icons/upload'
   import Download from '@lucide/svelte/icons/download'

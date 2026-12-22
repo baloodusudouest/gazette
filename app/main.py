@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from . import __version__, anniversaire, code_barres, culture, maison, publication, recidive as R, rendu, rendu_recidive
 from . import journal as historique
-from . import douze_points as DP, eurovision as EV, rendu_eurovision
+from . import douze_points as DP, eurovision as EV, rendu_eurovision, textes_eurovision as TE
 from . import fiche as FI
 from .carnet import Carnet, ErreurFiche
 from .sillage import Sillage
@@ -543,7 +543,7 @@ ENTETE_FILTRE = "X-Gazette-Filtre-Incomplet"
 
 
 def _manque(texte: str) -> None:
-    """Note un sujet interdit qui n'a pas pu être lu : la réponse portera l'avertissement (choix de Julien, 28/11/2026)."""
+    """Note un sujet interdit qui n'a pas pu être lu : la réponse portera l'avertissement (choix du propriétaire, 28/11/2026)."""
     m = _MANQUES.get()
     if m is not None:
         m.append(texte)
@@ -845,7 +845,7 @@ MARQUE_COQUILLE_ONT = "corr_ont_0370"
 def _corriger_coquille_ont(base: Base) -> list[str]:
     """0.37.0, correction ciblée et UNIQUE : si une accroche de La Récidive déjà enregistrée contient exactement
     « Nos amis on des secrets », elle devient « … ont … » (une ligne annulable au Journal). La marque en base empêche tout
-    second passage : une accroche remise ainsi plus tard par Julien n'est plus jamais touchée. Rend les clés corrigées."""
+    second passage : une accroche remise ainsi plus tard par le propriétaire n'est plus jamais touchée. Rend les clés corrigées."""
     if base.reglage(MARQUE_COQUILLE_ONT):
         return []
     base.poser_reglage(MARQUE_COQUILLE_ONT, maintenant())
@@ -1286,7 +1286,7 @@ def photo_livret(pid: int, asset: str):
 @app.post("/api/livrets/{pid}/photo/proposer")
 def proposer_legende_livret(pid: int, corps: dict = Body(default={})):
     """0.13 : {description} → 5 légendes façon presse de l'année de naissance pour la photo choisie, d'après la
-    description de Julien, l'album parlant et les personnes d'Immich. Rien n'est choisi à sa place."""
+    description du propriétaire, l'album parlant et les personnes d'Immich. Rien n'est choisi à sa place."""
     p = _personne_ou_404(pid)
     modele = _modele_demande(corps)
     lv = ETAT["base"].livret(pid)
@@ -1336,7 +1336,7 @@ def _evenements_du_livret(lv: dict | None) -> list[str]:
 def ia_livret(pid: int, corps: dict = Body(...)):
     """0.12 : aides de l'IA du PC pour la Gazette classique, sur le texte affiché (même pas enregistré) :
     {action: titres | raccourcir | journal | traduire | mot, texte, signes?}. Rend des propositions ; rien n'est
-    changé dans le livret (Julien choisit, puis enregistre)."""
+    changé dans le livret (le propriétaire choisit, puis enregistre)."""
     p = _personne_ou_404(pid)
     modele = _modele_demande(corps)
     action = str(corps.get("action") or "")
@@ -1912,7 +1912,7 @@ def _contexte_photo(ed: dict, photo: dict | None) -> dict:
 @app.post("/api/recidives/{rid}/proposer")
 def proposer_titres(rid: int, corps: dict = Body(...)):
     """0.9.1 : {cible: « une » ou l'id d'une photo, description} → 5 titres de 60 caractères au plus, proposés par
-    l'IA du PC d'après la description écrite par Julien (la photo ne part pas). La description et les propositions
+    l'IA du PC d'après la description écrite par le propriétaire (la photo ne part pas). La description et les propositions
     sont gardées ; rien n'est choisi à sa place. PC injoignable : 503 avec la marche à suivre."""
     ed, p = _edition_ou_404(rid)
     modele = _modele_demande(corps)
@@ -1947,7 +1947,7 @@ def proposer_titres(rid: int, corps: dict = Body(...)):
 @app.post("/api/recidives/{rid}/rumeurs")
 def proposer_rumeurs(rid: int, corps: dict = Body(default={})):
     """0.9.7 : {indices} (facultatif, ce qu'on sait de l'invité) → 8 rumeurs loufoques inventées par l'IA du PC, pour la
-    rubrique « Les rumeurs de la rédaction » (page 3). Rien n'est choisi à la place de Julien."""
+    rubrique « Les rumeurs de la rédaction » (page 3). Rien n'est choisi à la place du propriétaire."""
     ed, p = _edition_ou_404(rid)
     modele = _modele_demande(corps)
     indices = " ".join(str(corps.get("indices") or "").split())[:400]
@@ -2046,7 +2046,7 @@ def proposer_horoscope(rid: int, corps: dict = Body(default={})):
 @app.post("/api/recidives/{rid}/mot")
 def proposer_droit(rid: int, corps: dict = Body(default={})):
     """0.18.1 : 3 versions du droit de réponse (mot des hôtes, page 4), d'après les indices, l'événement du séjour et ce
-    que raconte le numéro (gros titre, rumeurs). Rien n'est choisi à la place de Julien."""
+    que raconte le numéro (gros titre, rumeurs). Rien n'est choisi à la place du propriétaire."""
     ed, p = _edition_ou_404(rid)
     modele = _modele_demande(corps)
     faits = [ed.get("titre_une") or "", ed.get("evenement") or "", *(ed.get("rumeurs") or [])[:4]]
@@ -2158,7 +2158,7 @@ def approuver_edition(rid: int):
 
 
 def _envoyer_a_carnet(p: dict, ed: dict) -> str:
-    """0.16 : à l'approbation, tout ce qui a été saisi et imprimé part sur la fiche de carnet (choix de Julien du
+    """0.16 : à l'approbation, tout ce qui a été saisi et imprimé part sur la fiche de carnet (choix du propriétaire du
     17/11 : tout centraliser sur la fiche contact) — indices dans « Pour les journaux », le numéro dans « Journaux
     parus ». Rend ce qui s'est passé, pour l'écran ; jamais une erreur (l'approbation est faite)."""
     contact = _contact(p)
@@ -2319,7 +2319,7 @@ def _liste_carnet_absente() -> bool:
 
 def _relire_contexte(x: dict, moi: str) -> dict:
     """0.31.5 : photo dont Immich n'avait pas dit qui elle montre : relue maintenant ; toujours illisible → refus
-    (choix de Julien, 28/11/2026 : on ne publie pas une photo dont on ignore les personnes)."""
+    (choix du propriétaire, 28/11/2026 : on ne publie pas une photo dont on ignore les personnes)."""
     ctx = ETAT["immich"].contexte(str(x.get("id") or ""), moi)
     if ctx.get("incomplet"):
         raise HTTPException(503, "Immich ne dit pas qui est sur une photo du numéro : sujets interdits des proches "
@@ -3081,7 +3081,7 @@ def _derniere_ecriture_carnet():
 # ================================================================ 0.30 : Paperless
 
 PAPERLESS_TYPE = "Journal maison"
-# 0.31.1 (demande de Julien, 27/11/2026) : une étiquette par journal, en plus de celle de la personne ou de la soirée
+# 0.31.1 (demande du propriétaire, 27/11/2026) : une étiquette par journal, en plus de celle de la personne ou de la soirée
 ETIQUETTE_JOURNAL = {"gazette": "Gazette", "recidive": "La Récidive", "eurovision": "Eurovision"}
 DELAI_RENVOI_S = 120              # 0.31.3 : un renvoi attend 2 min avant de partir (le temps de l'« Annuler »)
 _PAPERLESS_VERROU = threading.Lock()
@@ -3366,7 +3366,9 @@ SERVICES.ajouter(
     lit="0.33 : chaque séjour annoncé par Registre (un lit : chambre, dates, invités avec leur identifiant carnet, état ; "
         "PUT /registre/sejours/{id}, jeton commun MAISON_JETON), avec accusé de réception",
     ecrit="Rien ; Registre vient lire l'état du journal de chaque invité et le PDF approuvé, qu'il relaie aux hôtes",
-    regle=lambda: bool(maison.jetons()), reglage="MAISON_JETON", essai=_essai_registre)
+    regle=lambda: bool(maison.jetons()), reglage="MAISON_JETON", essai=_essai_registre,
+    attente=lambda: None if ETAT["base"].reglage("registre_dernier_appel")        # socle 0.18.0 : rien en panne, on attend
+    else "Rien reçu de Registre pour l'instant : la première annonce arrivera avec le prochain séjour.")
 SERVICES.ajouter(
     "carnet", "Carnet", genre="maison", cible="carnet",
     lit="noms et dates de naissance sur /gazette/personnes (jeton commun MAISON_JETON) : fiche créée seule pour un invité "
@@ -3390,7 +3392,8 @@ SERVICES.ajouter(
     lit=f"Ollama sur le PC ({ia.MODELE}) : il reçoit des descriptions écrites et les indices de la fiche (jamais une photo, "
         f"jamais une date de naissance) et rend des propositions (titres de {MAXI_TITRE} caractères au plus, légendes, "
         "rumeurs, courrier, horoscope, aides de la Gazette). « Autres propositions » redemande la même chose au second "
-        "modèle s'il est réglé (Connexion › IA du PC ; « Vérifier » dit s'il est sur le PC).",
+        "modèle s'il est réglé (Connexion › IA du PC ; « Vérifier » dit s'il est sur le PC). Pour réécrire les textes de "
+        "Good Evening Europe!, il reçoit aussi les scores, les chansons et les commentaires des invités avec leur prénom.",
     ecrit="Rien.", regle=lambda: ETAT["ollama"].actif, reglage="GAZETTE_OLLAMA_URL", essai=_essai_ia, guide=_guide_ia,
     reglages_lien=[("modele_second", "Second modèle de l'IA")])
 SERVICES.ajouter(
@@ -4118,8 +4121,8 @@ def registre_journal_cle_pdf(cle: str, request: Request):
 
 def _apres_annulation(chambre: str, avant: set[tuple[int, str]]) -> list[str]:
     """0.22.1 : un séjour pas encore commencé a disparu de Home Assistant (séjour annulé, chambre libérée avant
-    l'arrivée, invité retiré, dates changées). Choix de Julien : son numéro de La Récidive est supprimé, même
-    approuvé ; si l'invité n'a plus aucun séjour, sa fiche et sa Gazette sont supprimées (0.31.4, choix de Julien :
+    l'arrivée, invité retiré, dates changées). Choix du propriétaire : son numéro de La Récidive est supprimé, même
+    approuvé ; si l'invité n'a plus aucun séjour, sa fiche et sa Gazette sont supprimées (0.31.4, choix du propriétaire :
     avant, la Gazette repartait à zéro et la fiche restait, « à préparer », sans jamais être refaite) ; une Gazette
     approuvée, un numéro de La Récidive restant ou des séjours d'avant Gazette gardent la fiche. Un séjour
     raccourci (même arrivée) n'est pas un séjour disparu. Des dates seulement déplacées : le numéro suit le séjour. Un séjour commencé ou fini n'est jamais
@@ -4189,7 +4192,7 @@ def _menage_remises_a_zero() -> list[str]:
 
 def _menage_orphelines() -> list[str]:
     """0.24 : au démarrage, les numéros de La Récidive d'un séjour pas encore commencé que plus aucun séjour ne porte
-    (séjour annulé avant la 0.22.1) sont supprimés, comme à l'annulation (choix de Julien : même approuvés). Copie
+    (séjour annulé avant la 0.22.1) sont supprimés, comme à l'annulation (choix du propriétaire : même approuvés). Copie
     de la base avant. Les Gazettes ne sont pas touchées ici (une fiche sans séjour peut être voulue)."""
     base: Base = ETAT["base"]
     orphelines = base.recidives_orphelines()
@@ -4227,7 +4230,7 @@ def annuler_sejour(sid: int):
 
 # ================================================================ 0.27 : envois vers carnet 3.1 (adresse commune)
 #
-# Décision de Julien du 19/11/2026 (dossier « coffre Contacts » v2) : Gazette envoie à carnet ses séjours, ses
+# Décision du propriétaire du 19/11/2026 (dossier « coffre Contacts » v2) : Gazette envoie à carnet ses séjours, ses
 # Gazettes et le nombre de photos « scandale » de chaque personne ; carnet les range dans la fiche et le coffre
 # Contacts. Une personne part avec l'identifiant de carnet (reçu de la carte de réservation de HA, ou trouvé par le
 # nom), sa personne d'Immich et son nom ; carnet décide (inconnue : À traiter dans carnet). Un envoi raté (carnet
@@ -4554,10 +4557,19 @@ def _champs_journal_euro(j: dict, ancien: dict | None = None) -> dict:
         refuses = [k for k in ancien.get("refuses") or [] if k in possibles]
         n = max(len(ancien.get("commentaires") or []), 2)
         comms = EV.tirer(j, gardes, refuses, n=min(n, 3)) if len(gardes) < min(n, 3) else gardes
-        return {"journal": j, "version": int(j.get("version") or 0), "commentaires": comms, "refuses": refuses,
-                "duos": EV.accorder_duos(j, ancien.get("duos") or [], _duo_dispo), "erreur": ""}
+        champs = {"journal": j, "version": int(j.get("version") or 0), "commentaires": comms, "refuses": refuses,
+                  "duos": EV.accorder_duos(j, ancien.get("duos") or [], _duo_dispo), "erreur": ""}
+        # 0.38 : les textes réécrits citent les scores : des faits corrigés remettent les textes calculés
+        if TE.faits(ancien.get("journal") or {}) != TE.faits(j):
+            champs.update(textes={}, propositions={})
+        return champs
     return {"journal": j, "version": int(j.get("version") or 0), "commentaires": EV.tirer(j),
             "duos": EV.duos_defaut(j, _duo_dispo), "images": {s: True for s in EV.images_presentes(j)}, "erreur": ""}
+
+
+def _textes_remis(ancien: dict, champs: dict) -> str:
+    """0.38 : la fin de la phrase du Journal quand une nouvelle version efface des textes réécrits."""
+    return " ; textes réécrits remis au texte calculé" if ancien.get("textes") and champs.get("textes") == {} else ""
 
 
 def relire_douze_points(forcer: bool = False) -> dict:
@@ -4587,8 +4599,10 @@ def relire_douze_points(forcer: bool = False) -> dict:
                 if n["etat"] != "approuve":
                     j = douze.journal(s["id"], s["version"])
                     _garder_images_euro(j)
-                    base.maj_eurovision(n["id"], version_dispo=s["version"], **_champs_journal_euro(j, n))
-                    _noter("eurovision", f"Soirée « {s['nom']} » : nouvelle version {s['version']} prise par le brouillon.", service="douze-points")
+                    champs = _champs_journal_euro(j, n)
+                    base.maj_eurovision(n["id"], version_dispo=s["version"], **champs)
+                    _noter("eurovision", f"Soirée « {s['nom']} » : nouvelle version {s['version']} prise par le brouillon"
+                                         f"{_textes_remis(n, champs)}.", service="douze-points")
                 else:
                     base.maj_eurovision(n["id"], version_dispo=s["version"])
                     _noter("eurovision", f"Soirée « {s['nom']} » : nouvelle version {s['version']} (numéro paru gardé).", service="douze-points")
@@ -4636,7 +4650,10 @@ def _vue_euro(n: dict) -> dict:
     gardees = n["images"] or {}
     presentes = EV.images_presentes(j)
     une = EV.invite_une(j)
-    vue = {"soiree": j.get("soiree") or {}, "livret": EV.livret(j), "numero_defaut": EV.numero_defaut(j),
+    second = str(_publication().get("modele_second") or "").strip()
+    vue = {"textes": _textes_euro(n), "tons": [{"cle": k, "nom": v[0]} for k, v in TE.TONS.items()],
+           "ia": {"regle": ETAT["ollama"].actif, "second": second},
+           "soiree": j.get("soiree") or {}, "livret": EV.livret(j), "numero_defaut": EV.numero_defaut(j),
            "avec_jury": EV.avec_jury(j), "titre": _titre_euro(),
            "images": [{"sorte": s, "presente": bool(imgs.get(s)), "garder": gardees.get(s, True)} for s in presentes],
            "image_une": EV.image_une(gardees, [s for s in presentes if imgs.get(s)]),
@@ -4664,6 +4681,102 @@ def _vue_euro(n: dict) -> dict:
     return vue
 
 
+def _textes_euro(n: dict) -> list[dict]:
+    """0.38 : les gros titres et les remarques du numéro, avec le texte calculé, le texte imprimé et les propositions."""
+    g = rendu_eurovision.donnees(n, _titre_euro(), _images_euro(n), ETAT["immich"].gardee)
+    res = []
+    for cle, c in g["calcules"].items():
+        calcule = rendu_eurovision.en_clair(c["html"])
+        choisi = (n["textes"] or {}).get(cle, "")
+        p = (n["propositions"] or {}).get(cle) or {}
+        res.append({"cle": cle, "nom": c["nom"], "sorte": c["sorte"], "page": c["page"], "maxi": c["maxi"],
+                    "calcule": calcule, "actuel": choisi or calcule, "choisi": bool(choisi),
+                    "propositions": p.get("liste") or [], "modele": p.get("modele") or ""})
+    return res
+
+
+def _texte_euro_ou_404(n: dict, cle: str) -> dict:
+    t = next((x for x in _textes_euro(n) if x["cle"] == cle), None)
+    if not t:
+        raise HTTPException(404, "Texte introuvable dans ce numéro.")
+    return t
+
+
+def _nom_numero_euro(n: dict) -> str:
+    return f"Good Evening Europe! {n['numero_main'] or EV.numero_defaut(n['journal'])}"
+
+
+_PROPOSITIONS_NOTEES: dict[int, float] = {}
+
+
+@app.post("/api/eurovisions/{eid}/textes/proposer")
+def proposer_texte_euro(eid: int, corps: dict = Body(...)):
+    """0.38 : {cle, ton, second?} → 3 versions d'un gros titre ou d'une remarque par l'IA du PC, d'après les scores, les
+    chansons et les commentaires. Gardées en attente ; rien n'est changé dans le livret sans un choix."""
+    n = _numero_euro_ou_404(eid)
+    modele = _modele_demande(corps)
+    ton = str(corps.get("ton") or "")
+    if ton not in TE.TONS:
+        raise HTTPException(422, "Choisis d'abord un ton.")
+    t = _texte_euro_ou_404(n, str(corps.get("cle") or ""))
+    try:
+        props = ETAT["ollama"].reecrire(TE.consigne(n["journal"], t, ton, n["refuses"]), t["sorte"], t["maxi"],
+                                        actuel=t["actuel"], nombre=TE.NOMBRE, modele=modele)
+    except RuntimeError as ex:
+        raise HTTPException(503, str(ex))
+    except ValueError as ex:
+        raise HTTPException(422, str(ex))
+    interdits: list[str] = []          # 0.23 : sujets interdits de chaque invité lié à carnet
+    for inv in n["journal"].get("invites") or []:
+        ident = _personne_carnet_euro(inv)
+        if ident:
+            interdits += _interdits_carnet(ident)
+    props = _filtrer(props, interdits)
+    relu = _numero_euro_ou_404(eid)                  # relu : l'IA a pu prendre deux minutes
+    if relu["version"] != n["version"]:              # écrites d'après l'ancien résultat : rien n'est gardé
+        raise HTTPException(409, "Le résultat a changé dans Douze points pendant que l'IA écrivait : rien n'est gardé, "
+                                 "relance la demande.")
+    attente = dict(relu["propositions"] or {})
+    attente[t["cle"]] = {"liste": props, "modele": modele or ia.MODELE, "ton": ton}
+    ETAT["base"].maj_eurovision(eid, propositions=attente)
+    if time.monotonic() - _PROPOSITIONS_NOTEES.get(eid, -1e9) >= 60:    # une ligne par demande, pas par texte
+        _PROPOSITIONS_NOTEES[eid] = time.monotonic()
+        _noter("ia", f"L'IA du PC a proposé des textes pour {_nom_numero_euro(n)} (ton « {TE.TONS[ton][0]} »).",
+               service="ia-pc")
+    return {"propositions": props, "modele": modele or ia.MODELE}
+
+
+@app.put("/api/eurovisions/{eid}/textes/{cle}")
+def choisir_texte_euro(eid: int, cle: str, corps: dict = Body(...)):
+    """0.38 : {texte} → la proposition choisie est imprimée ; {texte: null} → retour au texte calculé ; {garder: true} →
+    le texte actuel reste, les propositions sont retirées. Seule une proposition de l'IA peut être choisie."""
+    n = _numero_euro_ou_404(eid)
+    t = _texte_euro_ou_404(n, cle)
+    textes, attente = dict(n["textes"] or {}), dict(n["propositions"] or {})
+    change = None
+    if corps.get("garder") is not True:
+        if "texte" not in corps:
+            raise HTTPException(422, "Rien à faire : ni texte choisi, ni « garder ».")
+        if corps["texte"] is None:
+            change = "revenu au texte calculé" if textes.pop(cle, None) else None
+        else:
+            texte = str(corps["texte"])
+            if texte not in t["propositions"] or len(texte) > t["maxi"]:
+                raise HTTPException(409, "Cette proposition n'est plus là : redemande à l'IA.")
+            textes[cle] = texte
+            change = "remplacé par une proposition de l'IA"
+    attente.pop(cle, None)
+    champs: dict = {"textes": textes, "propositions": attente}
+    if change and n["etat"] == "approuve":
+        champs.update(etat="a_relire", approuve_le="")
+    ETAT["base"].maj_eurovision(eid, **champs)
+    if change:
+        if "etat" in champs:
+            _noter("desapprobation", f"{_nom_numero_euro(n)} : approbation retirée, à relire de nouveau (modifiée après coup).")
+        _noter("eurovision-texte", f"{_nom_numero_euro(n)} : « {t['nom']} » {change}.")
+    return {"ok": True, "etat": ETAT["base"].eurovision(eid)["etat"]}
+
+
 @app.get("/api/eurovisions")
 def liste_eurovisions():
     return {"eurovisions": [_resume_euro(n) for n in ETAT["base"].eurovisions()], "actif": _euro_actif()}
@@ -4688,7 +4801,7 @@ def soirees_eurovision():
 @app.get("/api/eurovisions/{eid}")
 def numero_eurovision(eid: int):
     n = _numero_euro_ou_404(eid)
-    return {"numero": {k: v for k, v in n.items() if k != "journal"}, "vue": _vue_euro(n),
+    return {"numero": {k: v for k, v in n.items() if k not in ("journal", "textes", "propositions")}, "vue": _vue_euro(n),
             "nouvelle_version": _nouvelle_version(n), "carnet": _invites_carnet_euro(n)}
 
 
@@ -4880,8 +4993,10 @@ def refaire_eurovision(eid: int):
     except RuntimeError as ex:
         raise HTTPException(503, str(ex))
     _garder_images_euro(j)
-    ETAT["base"].maj_eurovision(eid, etat="a_relire", approuve_le="", **_champs_journal_euro(j, n))
-    _noter("eurovision", f"Numéro de Good Evening Europe! refait avec la version {n['version_dispo']} de la soirée.", service="douze-points")
+    champs = _champs_journal_euro(j, n)
+    ETAT["base"].maj_eurovision(eid, etat="a_relire", approuve_le="", **champs)
+    _noter("eurovision", f"Numéro de Good Evening Europe! refait avec la version {n['version_dispo']} de la soirée"
+                         f"{_textes_remis(n, champs)}.", service="douze-points")
     return {"ok": True}
 
 

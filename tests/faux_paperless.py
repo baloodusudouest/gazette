@@ -6,6 +6,8 @@ Comportements reproduits :
   - le document apparaît après un délai (« traitement ») : `delai_traitement` appels de liste ;
   - les doublons sont ACCEPTÉS (second document, relié par duplicate_documents) ;
   - filtres title__icontains, name__iexact, tags__id__all ; pagination (count/next/previous/results) ;
+  - 0.17.5 : `faux.empreinte` = « md5 » (défaut), « sha256 », « md5: » ou « sha256: » (préfixée) : forme de l'empreinte
+    gardée et rendue (`original_checksum`, filtre `checksum__iexact`), comme sur Paperless 3.x ;
   - en-tête X-Version: 3.5.1 ; 401 si le jeton est inconnu ; aucune suppression permise.
 Usage : faux = FauxPaperless(); faux.compte("jeton-gazette", 3); client = Paperless("http://paperless:8000",
 "jeton-gazette", transport=faux.transport).
@@ -19,7 +21,8 @@ import urllib.parse
 
 
 class FauxPaperless:
-    def __init__(self, delai_traitement: int = 1):
+    def __init__(self, delai_traitement: int = 1, empreinte: str = "md5"):
+        self.empreinte = empreinte
         self.comptes: dict[str, int] = {}
         self.documents: dict[int, dict] = {}
         self.tags: dict[int, dict] = {}
@@ -33,6 +36,12 @@ class FauxPaperless:
         self._n = {"doc": 0, "tag": 0, "type": 0}
 
     # ---------------------------------------------------------------- préparation
+    def _empreinte(self, octets: bytes) -> str:
+        """Empreinte telle que ce Paperless la garde (voir `empreinte` dans __init__)."""
+        nom = self.empreinte.rstrip(":")
+        h = hashlib.sha256(octets).hexdigest() if nom == "sha256" else hashlib.md5(octets).hexdigest()
+        return (nom + ":" if self.empreinte.endswith(":") else "") + h
+
     def compte(self, jeton: str, utilisateur: int) -> "FauxPaperless":
         self.comptes[jeton] = utilisateur
         return self
@@ -154,7 +163,7 @@ class FauxPaperless:
             if "title__icontains" in q:
                 liste = [d for d in liste if q["title__icontains"][0].lower() in d["title"].lower()]
             if "checksum__iexact" in q:
-                liste = [d for d in liste if hashlib.md5(d["octets"]).hexdigest() == q["checksum__iexact"][0].lower()]
+                liste = [d for d in liste if self._empreinte(d["octets"]).lower() == q["checksum__iexact"][0].lower()]
             if "tags__id__all" in q:
                 t = int(q["tags__id__all"][0])
                 liste = [d for d in liste if t in d["tags"]]
@@ -165,7 +174,7 @@ class FauxPaperless:
             d = self.documents.get(int(m.group(1)))
             if not d or not self._visible(d, u):
                 return self._rep(404, {"detail": "Pas trouvé."})
-            return self._rep(200, {"original_checksum": hashlib.md5(d["octets"]).hexdigest(), "original_size": len(d["octets"])})
+            return self._rep(200, {"original_checksum": self._empreinte(d["octets"]), "original_size": len(d["octets"])})
 
         m = re.fullmatch(r"/api/documents/(\d+)/(download/)?", chemin)
         if m:

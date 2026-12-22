@@ -1,5 +1,20 @@
 # Journal des versions
 
+## 0.38.0 — 22 décembre 2026 (l'IA réécrit les titres et les remarques du livret Eurovision ; socle 0.18.1)
+**Interface**
+- Sur le numéro de **Good Evening Europe!** (demande du propriétaire), un bloc « Les gros titres et les remarques » : un ton à toucher (**Tabloïd moqueur**, **Commentateur télé**, **Sobre**), « **Réécrire avec l'IA** », puis pour chaque texte le texte actuel, jusqu'à trois propositions et « Garder l'actuel ». « Revenir au texte calculé » défait un choix. Rien ne change sans un choix. Le titre du livret et les commentaires des invités ne sont jamais réécrits.
+- Boutons à bascule du socle : choisi en plein de la couleur de l'appli, les autres en contour. Les tuiles d'À traiter gardent leur style.
+- La fiche Registre dit « En attente » (gris) tant que rien n'est arrivé de Registre, au lieu de « Ne répond pas ». En lecture seule, un geste de fiche n'est plus un bouton grisé.
+
+**Serveur**
+- L'IA du PC (même chemin que le reste : `GAZETTE_OLLAMA_URL`, puis le câble) reçoit les scores, les chansons, pays, artistes et les commentaires des invités avec leur prénom, jamais une photo. Une demande par texte. Longueurs bornées par texte : un titre trop long est écarté, une remarque est ramenée à ses phrases entières. Les sujets interdits des invités liés à carnet écartent une proposition. IA injoignable ou pas réglée : message clair (503), aucun texte fabriqué ; rien d'utilisable pour un texte : l'erreur s'affiche sur lui (422) et les suivants sont traités. Un gros titre n'a pas de point final. Les commentaires sont présentés à l'IA comme des citations, jamais des consignes. Résultat changé pendant qu'elle écrivait : rien n'est gardé (409).
+- Les textes choisis sont gardés avec le numéro et imprimés à la place du texte calculé (aperçu et PDF). Un numéro approuvé repasse à relire. Une nouvelle version du résultat dans Douze points remet les textes calculés seulement si les faits (scores, chansons, classements) ont changé, et le Journal le dit. Une ligne au Journal par choix.
+- `POST /api/eurovisions/{id}/textes/proposer`, `PUT /api/eurovisions/{id}/textes/{clé}` ; deux colonnes ajoutées à la table des numéros (`textes`, `propositions`).
+- Socle 0.18.1 recopié (fichiers signés, boutons, Journal, fiches, appui maintenu, rail).
+- Le même contexte (`num_ctx` 4096) à tous les appels à Ollama, pour éviter les rechargements du modèle.
+- Chromium (PDF et tests) ne fait plus d'appels de fond vers le réseau.
+- Jamais essayé sur la vraie installation : les propositions du vrai modèle (qualité, longueur, temps pour huit textes), l'impression d'un numéro aux textes réécrits.
+
 ## 0.37.2 — 21 décembre 2026 (IA du PC : Wi-Fi puis câble)
 - **IA du PC par le Wi-Fi puis par le câble** (demande du propriétaire, 21/12/2026) : nouvelle variable facultative `GAZETTE_OLLAMA_URL_SECOURS`. Elle ne sert que si la première adresse ne se connecte pas (3 s), jamais après une réponse d'Ollama ni un délai de génération ; l'adresse qui répond est gardée 5 minutes. « Vérifier » essaie les deux et dit laquelle répond ; les deux coupées : « PC injoignable par le Wi-Fi ni par le câble ». Vide : rien ne change.
 - Jamais essayé sur la vraie installation (basculement sur le vrai PC, adresse du câble).

@@ -1,6 +1,6 @@
 """0.23 : la « fiche complète » d'une personne pour les journaux (Gazette et La Récidive), rangée dans carnet.
 
-Version retenue le 18/11/2026 (après conseil et arbitrages de Julien) :
+Version retenue le 18/11/2026 (après conseil et arbitrages du propriétaire) :
 - la fiche est faite de « pépites » : `{id, rubrique, texte (200 au plus), le, source, parue_le}`, rangées dans les
   rubriques de `rubriques_journaux.json` (copie à l'identique du fichier de carnet : mêmes clés) ;
 - « Sujets interdits » (rubrique `interdits`, ou `interdit` vrai) : jamais envoyés à l'IA ; toute proposition qui
@@ -143,7 +143,7 @@ def pour_ia(prenom: str, tirage: list[dict], ton_: str) -> str:
     return ". ".join(morceaux)
 
 
-# 0.27 (demande de Julien du 19/11/2026) : les remarques laissées aux soirées Eurovision de Douze points (rangées dans
+# 0.27 (demande du propriétaire du 19/11/2026) : les remarques laissées aux soirées Eurovision de Douze points (rangées dans
 # carnet) nourrissent les brèves : « l'émissaire de Suède demande l'expulsion de Camille après ses 0 point ».
 # Points de l'Eurovision : de 12 (le meilleur) à 0 ; la note est sur 20.
 CIBLES_EUROVISION = ("rumeurs", "courrier", "droit", "une")
@@ -380,7 +380,7 @@ def sans_doublons(suggestions: list[dict], pepites: list[dict]) -> list[dict]:
 # ================================================================ textes retenus → pépites parues
 
 def proche(texte: str, propositions: list[str], seuil: float = 0.6) -> bool:
-    """Un texte imprimé vient-il de l'une de ces propositions (Julien a pu la retoucher) ?"""
+    """Un texte imprimé vient-il de l'une de ces propositions (le propriétaire a pu la retoucher) ?"""
     import difflib
     t = norme(texte)
     if len(t) < 6:

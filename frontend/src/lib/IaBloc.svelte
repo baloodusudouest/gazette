@@ -1,6 +1,6 @@
 <script>
   // 0.12 : aides de l'IA du PC pour un bloc de la Gazette classique (titres, raccourcir, version journal, traduire,
-  // mot des hôtes). Des propositions à choisir : un toucher les applique au bloc ; rien n'est enregistré sans Julien.
+  // mot des hôtes). Des propositions à choisir : un toucher les applique au bloc ; rien n'est enregistré sans le propriétaire.
   // 0.14 : les propositions de chaque aide restent affichées ensemble ; `tout()` (bouton « IA » du haut de la page)
   // demande toutes les aides du bloc d'un coup.
   // 0.22 : `second` (réglage « Second modèle de l'IA ») : « Autres propositions » sous chaque série refait la même

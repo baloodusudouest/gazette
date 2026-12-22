@@ -25,7 +25,7 @@
   let attente = $state(false)
   let vrac = $state('')
   let vracRubrique = $state('')       // rubrique proposée pour la ligne vrac (modifiable avant d'ajouter)
-  let vracTouchee = $state(false)     // Julien a choisi la rubrique lui-même : on ne la devine plus
+  let vracTouchee = $state(false)     // le propriétaire a choisi la rubrique lui-même : on ne la devine plus
   let saisies = $state({})            // rubrique → texte en cours
   let edition = $state(null)          // {id, texte} : pépite en cours de modification
   let voirInterdits = $state(false)

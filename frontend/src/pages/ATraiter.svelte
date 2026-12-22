@@ -104,7 +104,7 @@
     {#each tuiles as tu}
       {@const Icone = tu.icone}
       {#if t[tu.cle]?.length}
-        <Button variant="outline" id={tu.cle.replace(/_/g, '-')} aria-pressed={choisi === tu.cle} onclick={() => (choisi = tu.cle)}
+        <Button variant="outline" id={tu.cle.replace(/_/g, '-')} aria-pressed={choisi === tu.cle} data-selection="propre" onclick={() => (choisi = tu.cle)}
                 class="h-auto min-h-28 w-full flex-col items-stretch justify-start gap-1 rounded-2xl bg-card p-4 text-left font-normal whitespace-normal hover:bg-card aria-pressed:ring-1 aria-pressed:ring-primary">
           <span class="flex items-start justify-between"><Icone class="size-6 text-app-texte" aria-hidden="true" /><span class="chiffre text-grand">{t[tu.cle].length}</span></span>
           <span class="font-medium">{tu.nom}</span>

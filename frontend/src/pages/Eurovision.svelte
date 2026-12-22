@@ -17,6 +17,7 @@
   import { retourDe } from '$lib/navigation.svelte.js'
   import Element from '$lib/Element.svelte'
   import Relecture from '$lib/Relecture.svelte'
+  import TextesEurovision from '$lib/TextesEurovision.svelte'
   import { dateCourte } from '$lib/dates.ts'
 
   let { id, onchange, ondeconnecte } = $props()
@@ -104,6 +105,12 @@
   }
   const n = $derived(d?.numero)
   const v = $derived(d?.vue)
+  // 0.38 : un texte réécrit fait partie de ce qu'on valide (rien d'ajouté tant que rien n'est réécrit)
+  function reecrits(...cles) {
+    const t = v.textes.filter((x) => x.choisi && cles.includes(x.cle)).map((x) => x.actuel)
+    return t.length ? t : null
+  }
+  async function avantTexte() { if (modifie) await api.put(`/api/eurovisions/${id}`, corps()) }
   const cadre = (p) => (trop[p] ? 'border-destructive ring-2 ring-destructive/50' : '')
   onMount(lire)
 </script>
@@ -138,7 +145,7 @@
   {/if}
   {#if d.nouvelle_version}
     <p class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/60 px-4 py-2 text-secondaire" role="status">
-      <span>Nouvelle version du résultat dans Douze points (version {n.version_dispo}). Ce numéro a paru avec la version {n.version} : il ne change pas tout seul. « Refaire le numéro » le repasse à relire (le numéro déjà imprimé ne change pas).</span>
+      <span>Nouvelle version du résultat dans Douze points (version {n.version_dispo}). Ce numéro a paru avec la version {n.version} : il ne change pas tout seul. « Refaire le numéro » le repasse à relire avec les textes calculés (le numéro déjà imprimé ne change pas).</span>
       <span class="flex gap-2"><Button size="sm" variant="relancer" onclick={refaire}>Refaire le numéro</Button><Button size="sm" variant="outline" onclick={ignorerVersion}>Garder tel quel</Button></span>
     </p>
   {/if}
@@ -148,11 +155,12 @@
   <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
     <div class="grid min-w-0 content-start gap-4">
       <Relecture {restants} {total} bind:revoir />
+      <TextesEurovision {id} textes={v.textes} tons={v.tons} ia={v.ia} avant={avantTexte} onchange={async () => { await lire(); onchange?.() }} />
       <div class="grid min-w-0 content-start gap-4" class:hidden={fini && !revoir}>
         <section class="min-w-0 rounded-2xl border bg-card p-4 {cadre(1)}" aria-label="Une">
           {@render alerte(1)}
           <h2 class="etiquette mb-2">Page 1 · la une</h2>
-          <Element cle="une" page={1} titre="N° et invité en une" valeur={{ n: numero, u: v.une?.phrase ?? '' }}>
+          <Element cle="une" page={1} titre="N° et invité en une" valeur={{ n: numero, u: v.une?.phrase ?? '', ...(reecrits('une_titre', 'une_texte') ? { t: reecrits('une_titre', 'une_texte') } : {}) }}>
             <label class="grid gap-1 text-secondaire"><span class="etiquette">N° (imprimé)</span>
               <input class="min-w-0 rounded-lg border bg-background px-2 py-1" maxlength="60" placeholder={v.numero_defaut} bind:value={numero} oninput={toucher} /></label>
             <p class="text-petit text-muted-foreground">Vide : « {v.numero_defaut} » (année, évènement, type).</p>
@@ -177,7 +185,7 @@
           {@render alerte(2)}
           {#if v.livret === 'qualifies'}
             <h2 class="etiquette mb-2">Page 2 · nos 10 contre les 10 de l'Europe</h2>
-            <Element cle="qualifies" page={2} titre="Qualifiés (calculés par Douze points)" valeur={v.demi}>
+            <Element cle="qualifies" page={2} titre="Qualifiés (calculés par Douze points)" valeur={reecrits('p2_titre') ? [v.demi, reecrits('p2_titre')] : v.demi}>
               <div class="grid gap-3 sm:grid-cols-2">
                 {@render liste('Notre top 10', v.demi.notre_top.map((x) => `${x.pays} ${x.qualifie ? '✓' : '✗'}`))}
                 {@render liste('Les qualifiés (ordre alphabétique)', v.demi.qualifies)}
@@ -185,7 +193,7 @@
             </Element>
           {:else}
             <h2 class="etiquette mb-2">Page 2 · les podiums</h2>
-            <Element cle="podiums" page={2} titre="Podiums (calculés par Douze points)" valeur={[v.podium_maison, v.podium_officiel]}>
+            <Element cle="podiums" page={2} titre="Podiums (calculés par Douze points)" valeur={[v.podium_maison, v.podium_officiel, ...(reecrits('p2_titre', 'p2_intro') ?? [])]}>
               <div class="grid gap-3 sm:grid-cols-2">
                 {@render liste('Chez nous', v.podium_maison)}
                 {@render liste('Le vrai résultat', v.podium_officiel)}
@@ -198,7 +206,7 @@
           {@render alerte(3)}
           <h2 class="etiquette mb-2">Page 3</h2>
           <Element cle="faits" page={3} titre={v.livret === 'qualifies' ? 'Pleurés, détestés, flair, coup de cœur' : 'Bien vu, raté, haut du palmarès'}
-                   valeur={[v.mieux, v.rates, v.palmares, v.demi ?? null]}>
+                   valeur={[v.mieux, v.rates, v.palmares, v.demi ?? null, ...(reecrits('p3_mieux', 'p3_rate', 'p3_pleure', 'p3_deteste') ?? [])]}>
             <div class="grid gap-3 sm:grid-cols-2">
               {#if v.livret === 'qualifies'}
                 {@render liste('On les pleure', v.demi.pleure)}

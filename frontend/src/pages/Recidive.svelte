@@ -1,7 +1,7 @@
 <script>
   // 0.9 : une édition de La Récidive (publication à scandale, à partir du 2e séjour) — relecture à gauche (N°, accroche,
   // photos et légendes, retrait, mot des hôtes), aperçu des 4 pages à droite. « Approuver » contrôle d'abord
-  // qu'aucune page ne déborde. Rien ne s'imprime sans approbation. Légendes de gabarit ; 0.9.1 : Julien décrit une
+  // qu'aucune page ne déborde. Rien ne s'imprime sans approbation. Légendes de gabarit ; 0.9.1 : le propriétaire décrit une
   // photo en quelques mots, l'IA du PC propose 5 titres (60 caractères au plus), il en choisit un ou écrit le sien.
   import { onMount, onDestroy, setContext } from 'svelte'
   import Download from '@lucide/svelte/icons/download'

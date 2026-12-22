@@ -53,12 +53,12 @@ def _immich_albums(base, albums, gens):
 def test_contexte_d_une_photo(tmp_path):
     albums = {"aaaaaaaa-0001": [{"id": "al-1", "albumName": "Vendanges 2023"}, {"id": "al-2", "albumName": "2023"},
                                 {"id": "al-3", "albumName": "Divers"}]}
-    gens = {"aaaaaaaa-0001": [{"id": IMMICH_CAMILLE, "name": "Camille Fabre"}, {"id": "p-yves", "name": "Bastien Martin"},
+    gens = {"aaaaaaaa-0001": [{"id": IMMICH_CAMILLE, "name": "Camille Fabre"}, {"id": "p-yann", "name": "Bastien Martin"},
                               {"id": "p-x", "name": ""}],
-            "cccccccc-0001": [{"id": "p-lea", "name": "Léa"}], "cccccccc-0002": [{"id": "p-yves", "name": "Bastien Martin"}]}
+            "cccccccc-0001": [{"id": "p-lea", "name": "Léa"}], "cccccccc-0002": [{"id": "p-yann", "name": "Bastien Martin"}]}
     im = I.Immich("http://immich", "cle", tmp_path, lire=_immich_albums(lambda *a: None, albums, gens))
     assert im.contexte("aaaaaaaa-0001", IMMICH_CAMILLE) == {"albums": ["Vendanges 2023"], "personnes": ["Bastien", "Léa"],
-                                                          "ids": ["p-yves", "p-lea"],       # 0.23.1 : identifiants gardés
+                                                          "ids": ["p-yann", "p-lea"],       # 0.23.1 : identifiants gardés
                                                           "tous": ["Vendanges 2023", "2023", "Divers"],   # 0.24.2 : affichés
                                                           "sur_photo": ["Bastien"]}         # 0.24.2 : pour la légende
     VIDE = {"albums": [], "personnes": [], "ids": [], "tous": [], "sur_photo": []}
@@ -104,7 +104,7 @@ def test_proposer_avec_le_contexte_sans_description(monter):
 
 
 def test_chiffres_en_emoji_retires():
-    """0.14.1 : « 1️⃣ Sagittaire : … » (vu chez Julien le 17/11) → « Sagittaire : … »."""
+    """0.14.1 : « 1️⃣ Sagittaire : … » (vu chez le propriétaire le 17/11) → « Sagittaire : … »."""
     assert O.sans_numero("1️⃣ Sagittaire : Jupiter vous invite à sortir") == "Sagittaire : Jupiter vous invite à sortir"
     assert O.sans_numero("🔟 Dix sur dix ✨ pour Camille 🎉") == "Dix sur dix pour Camille"
     assert O.sans_numero("3. Le nombre 3 est votre sésame") == "Le nombre 3 est votre sésame"
@@ -198,7 +198,7 @@ def test_filtres_017_1():
     """0.18.1 : « 1°) » retiré ; rien sur le corps ; l'exemple de broderie n'est plus l'Eurovision."""
     assert O.sans_numero("1°) Camille, la Sagittaire joueuse") == "Camille, la Sagittaire joueuse"
     assert O.sans_numero("2°. Saturne suggère") == "Saturne suggère"
-    # 0.18.2 : allusions sexuelles permises (choix de Julien), moqueries du physique toujours écartées
+    # 0.18.2 : allusions sexuelles permises (choix du propriétaire), moqueries du physique toujours écartées
     assert O.nettoyer("1. Ses seins rebondis font scandale\n2. Camille, la moche du quartier\n3. Camille dresse des escargots", "femme", 130) == [
         "Ses seins rebondis font scandale", "Camille dresse des escargots"]
     p = O.consigne_horoscope("Sagittaire", "", "femme", "Camille", evenement="apéro avec le travail")
@@ -239,15 +239,15 @@ def test_livre_d_or_pour_l_ia(monter):
 
 
 def test_legende_de_gabarit_nomme_les_personnes_de_la_photo():
-    """0.24.2 : demande de Julien du 18/11 — la légende parle des personnes taguées avec l'invité."""
+    """0.24.2 : demande du propriétaire du 18/11 — la légende parle des personnes taguées avec l'invité."""
     from app import recidive as R
     x = {"id": "a", "date": "2007-06-28", "ancien": True, "contexte": {"sur_photo": ["Bastien", "Clémence", "Rosalie"]}}
     assert R.legende(x) == "Cliché du 28 juin 2007, avec Bastien, Clémence et Rosalie, ressorti pour l'occasion."
-    x["contexte"]["sur_photo"] = ["Bastien", "Clémence", "Rosalie", "Jean", "Julien"]
+    x["contexte"]["sur_photo"] = ["Bastien", "Clémence", "Rosalie", "Jean", "Jules"]
     assert "avec Bastien, Clémence et leurs complices," in R.legende(x)
     x["legende"] = R.legende(x, avec_gens=False)                 # ancien gabarit : toujours reconnu comme tel
     assert R.est_gabarit(x)
-    x["legende"] = "Retouchée par Julien."
+    x["legende"] = "Retouchée par le propriétaire."
     assert not R.est_gabarit(x)
     prompt = O.consigne("", "photo", "femme", "Camille", contexte={"albums": [], "personnes": ["Bastien", "Léa"],
                                                                    "sur_photo": ["Bastien"]})

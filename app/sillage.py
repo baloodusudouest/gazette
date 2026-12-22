@@ -4,7 +4,7 @@
 
 Gazette lit `GET /externe/personnes/{immich_id}/etapes` (Sillage ≥ 0.20, jeton commun MAISON_JETON) →
 `{"contrat": 1, "etapes": [{"nom", "annee", "photos"}]}` : les noms d'étapes et leurs années deviennent des suggestions
-grisées « Ajouter » de la fiche, une par une, jamais recopiées sans un geste de Julien. Adresse : réglage de Gazette
+grisées « Ajouter » de la fiche, une par une, jamais recopiées sans un geste du propriétaire. Adresse : réglage de Gazette
 « sillage_url » (défaut http://sillage:8093 ; vide : pas de Sillage). Gazette n'écrit jamais rien dans Sillage."""
 from __future__ import annotations
 

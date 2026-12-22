@@ -111,8 +111,13 @@ class Base:
                 numero_main TEXT NOT NULL DEFAULT '', images TEXT NOT NULL DEFAULT '{}', duos TEXT NOT NULL DEFAULT '[]',
                 commentaires TEXT NOT NULL DEFAULT '[]', refuses TEXT NOT NULL DEFAULT '[]', valides TEXT NOT NULL DEFAULT '{}',
                 erreur TEXT NOT NULL DEFAULT '', carnet TEXT NOT NULL DEFAULT '', cree_le TEXT NOT NULL,
+                textes TEXT NOT NULL DEFAULT '{}', propositions TEXT NOT NULL DEFAULT '{}',
                 approuve_le TEXT NOT NULL DEFAULT '', modifie_le TEXT NOT NULL DEFAULT '', UNIQUE (soiree_id, essai));
         """)
+        colonnes = {l["name"] for l in self._c.execute("PRAGMA table_info(eurovisions)")}
+        for col in ("textes", "propositions"):        # 0.38 : textes réécrits choisis, et propositions de l'IA en attente
+            if col not in colonnes:
+                self._c.execute(f"ALTER TABLE eurovisions ADD COLUMN {col} TEXT NOT NULL DEFAULT '{{}}'")
         # 0.9 : séjours d'avant Gazette notés sur la fiche (nombre et date d'arrivée du dernier)
         colonnes = {l["name"] for l in self._c.execute("PRAGMA table_info(personnes)")}
         if "essai_de" not in colonnes:           # 0.20 : fiche d'essai (Réglages › Simuler) : l'id de la vraie fiche
@@ -431,7 +436,7 @@ class Base:
                                 (nouveau_du, pid, ancien_du))
 
     def supprimer_recidive_du_sejour(self, pid: int, du: str) -> bool:
-        """0.22.1 : séjour annulé : son numéro de La Récidive est supprimé, même approuvé (choix de Julien)."""
+        """0.22.1 : séjour annulé : son numéro de La Récidive est supprimé, même approuvé (choix du propriétaire)."""
         with self._verrou, self._c:
             return self._c.execute("DELETE FROM recidives WHERE personne_id = ? AND sejour_du = ? AND essai = 0",
                                    (pid, du)).rowcount > 0
@@ -530,7 +535,8 @@ class Base:
                 self._c.execute("UPDATE recidives SET registre_id = ? WHERE id = ? AND registre_id = ''", (rid, ident))
 
     # ------------------------------------------------------------ 0.28 : Good Evening Europe! (Eurovision)
-    _JSON_EURO = {"journal": "{}", "images": "{}", "duos": "[]", "commentaires": "[]", "refuses": "[]", "valides": "{}"}
+    _JSON_EURO = {"journal": "{}", "images": "{}", "duos": "[]", "commentaires": "[]", "refuses": "[]", "valides": "{}",
+                  "textes": "{}", "propositions": "{}"}
 
     def _eurovision(self, l) -> dict:
         d = dict(l)

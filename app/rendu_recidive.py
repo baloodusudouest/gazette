@@ -340,7 +340,7 @@ def _horoscope(g: dict) -> str:
 
 
 def page4(g: dict) -> str:
-    """0.11.3 (choix de Julien) : courrier des lecteurs et horoscope en haut, droit de réponse tout en bas, puis l'encart
+    """0.11.3 (choix du propriétaire) : courrier des lecteurs et horoscope en haut, droit de réponse tout en bas, puis l'encart
     sur les photos pour finir. Sans courrier ni horoscope : la page reste « Droit de réponse » comme avant."""
     paras = "".join(f'<p class="{"d" if i == 0 else ""}">{e(t)}</p>' for i, t in enumerate(rendu._paragraphes(g["mot"])))
     haut = _courrier(g) + _horoscope(g)

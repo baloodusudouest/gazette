@@ -2,6 +2,17 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.38.0 (22 décembre 2026)** : l'IA du PC réécrit, au choix, les gros titres et les remarques de Good Evening Europe! ; socle 0.18.1. Jamais essayé sur la vraie installation.
+
+## Changement (22/12/2026) — 0.38.0 : textes d'Eurovision
+- `app/textes_eurovision.py` : tons, dossier de la soirée (borné à 5000 caractères, commentaires refusés absents), consigne d'un texte.
+- `rendu_eurovision.calcules(g)` : **seule source** des gros titres et remarques (clé, nom, longueur maximale, HTML) ; le rendu prend `eurovisions.textes[clé]`, sinon le calculé. Clés : `une_titre`, `une_texte`, `p2_titre`, `p2_intro` (finale), `p3_mieux`, `p3_rate` (finale), `p3_pleure`, `p3_deteste` (demi), `p4_titre`, `p4_intro`. Un texte plus long se vérifie avec `test_textes_les_plus_longs_sans_deborder`.
+- `ollama.reecrire` / `variantes` ; `NUM_CTX` 4096 à tous les appels à Ollama. Codes : 503 IA injoignable, pas réglée ou demande refusée ; 422 rien d'utilisable pour ce texte ; 409 résultat changé pendant l'écriture. Routes `…/textes/proposer` et `PUT …/textes/{clé}` (seule une proposition gardée peut être choisie). `_champs_journal_euro` (nouvelle version) vide `textes` et `propositions` seulement si `textes_eurovision.faits` change. `rendu.CHROMIUM` : options de lancement (rendu et tests).
+- Écran : `lib/TextesEurovision.svelte`.
+- Socle 0.18.0 : `attente=` sur la fiche Registre ; aucune ligne de Journal à `maintenir` (aucune annulation n'efface une donnée chez un service).
+- Tests : `tests/test_textes_eurovision_038.py`, `test_ecran.py::test_eurovision_textes_reecrits_par_l_ia_038`.
+- **Jamais essayé sur la vraie installation** : mistral-nemo réel sur ces consignes, durée des huit demandes, rechargement du modèle dû à `num_ctx`, impression.
+
 > **0.37.2 (21 décembre 2026)** : secours de l'IA du PC par le câble (`GAZETTE_OLLAMA_URL_SECOURS`, `app/ia_adresses.py`, `ollama._lire_deux` et `sonder`). Stack à compléter. Jamais essayé sur la vraie installation.
 >
 > **0.37.1 (20 décembre 2026)** : bouton du socle 0.17.3 (lien sans pourtour). Jamais essayé sur la vraie installation.

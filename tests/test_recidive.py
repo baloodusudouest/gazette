@@ -368,7 +368,7 @@ def test_proposer_des_titres(monter):
     assert len(props) == 5 and all(len(x) <= 60 for x in props) and props.count("Le gâteau du scandale") == 1
     gardee = c.get(f"/api/recidives/{rid}").json()["edition"]["photos"][1]
     assert gardee["description"] == "Camille devant un gâteau renversé" and gardee["propositions"] == props
-    assert gardee["legende"].startswith("Cliché du ")                  # rien n'est choisi à la place de Julien
+    assert gardee["legende"].startswith("Cliché du ")                  # rien n'est choisi à la place du propriétaire
     # Choisir une proposition pour la légende, écrire le gros titre de la une
     c.put(f"/api/recidives/{rid}", json={"photos": [{"id": photo, "legende": props[0]}], "titre_une": "Camille Fabre récidive !"})
     html = c.get(f"/api/recidives/{rid}/apercu").text
@@ -608,7 +608,7 @@ def test_modele_sans_etiquette(monkeypatch):
 
 
 def test_lettres_trop_longues_ramenees_a_des_phrases_entieres():
-    """0.24.2 : vu chez Julien le 18/11 — lettre longue écartée, rien d'utilisable. Elle garde ses premières phrases."""
+    """0.24.2 : vu chez le propriétaire le 18/11 — lettre longue écartée, rien d'utilisable. Elle garde ses premières phrases."""
     longue = ("Depuis le jour où son ordinateur a pris place dans la cuisine, Aurore ne quitte plus sa chaise. "
               "Elle affirme qu'il faut une journée entière pour trier ses onglets. " * 4)
     ls = O.lettres(f"Lettre : {longue}\nSignature : {'La chaise de la cuisine, ' * 5}\nRéponse : Courage.", "femme")

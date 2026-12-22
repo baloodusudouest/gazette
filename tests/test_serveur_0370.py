@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main, publication
+from app import main, maison, publication
 from app.config import Config
 from tests.journal_aide import lignes, nombre, phrases, poser_ancienne_ligne
 from tests.test_recidive import _carnet, _deux_sejours, _faux_immich, _photos_camille, ha, j  # noqa: F401
@@ -65,9 +65,9 @@ def appli(tmp_path):
 def test_sante_changelog_et_fichiers_communs(appli):
     c = appli()
     s = c.get("/health").json()
-    assert s["version"] == main.__version__ and s["version_socle"] == "0.17.1"
+    assert s["version"] == main.__version__ and s["version_socle"] == maison.VERSION_SOCLE
     for nom in ("maison", "journal", "paperless"):
-        assert s["fichiers_communs"][nom] == {"version_socle": "0.17.1", "retouche": False}, nom
+        assert s["fichiers_communs"][nom] == {"version_socle": maison.VERSION_SOCLE, "retouche": False}, nom
     log = c.get("/api/changelog").json()
     assert log["version"] == main.__version__ and 1 <= len(log["versions"]) <= 10 and log["versions"][0]["version"] == main.__version__
     assert set(log["versions"][0]) == {"version", "date", "titre", "texte"} and log["versions"][0]["texte"].strip()

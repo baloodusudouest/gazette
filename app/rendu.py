@@ -374,6 +374,12 @@ def permise(url: str) -> bool:
     return url.lower().startswith(SCHEMAS_PERMIS)
 
 
+# 0.38 : Chromium ne fait aucun appel de fond (compte, composants, mises à jour) ; les pages, elles, sont coupées plus bas
+CHROMIUM = ["--no-sandbox", "--no-first-run", "--disable-background-networking", "--disable-component-update",
+            "--disable-sync", "--disable-default-apps",
+            "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"]
+
+
 def _page_sans_reseau(nav, **options):
     """Une page dont toute demande vers le réseau est coupée (page.route, et WebSocket fermés)."""
     pg = nav.new_page(**options)
@@ -390,7 +396,7 @@ def mesurer(html_doc: str) -> list[dict]:
         raise RenduImpossible("Chromium (Playwright) n'est pas installé.") from ex
     with sync_playwright() as pw:
         try:
-            nav = pw.chromium.launch(args=["--no-sandbox"])
+            nav = pw.chromium.launch(args=CHROMIUM)
         except Exception as ex:  # noqa: BLE001
             raise RenduImpossible(f"Chromium ne démarre pas : {str(ex).splitlines()[0][:160]}") from ex
         try:
@@ -411,7 +417,7 @@ def pdf(html_doc: str, mode: str = "impose") -> tuple[bytes, list[int]]:
     largeur = "297mm" if mode == "impose" else "148.5mm"
     with sync_playwright() as pw:
         try:
-            nav = pw.chromium.launch(args=["--no-sandbox"])
+            nav = pw.chromium.launch(args=CHROMIUM)
         except Exception as ex:  # noqa: BLE001 — navigateur absent : message clair
             raise RenduImpossible(f"Chromium ne démarre pas : {str(ex).splitlines()[0][:160]}") from ex
         try:
