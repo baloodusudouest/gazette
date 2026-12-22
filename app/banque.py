@@ -20,8 +20,8 @@ accents et casse indifférents) ; sous une section, chaque ligne non vide est un
 numéro « 12. » retirés ; phrases de l'IA comme « Voici la suite : » ignorées). Une rumeur ou un titre doit contenir
 {prenom} ; si l'IA l'a perdu en laissant un double espace, il y est remis. Forme sur une ligne
 aussi lue : « rumeur | texte ». Balises : {prenom}, {salut} (« Chère Camille », « Cher Paul »), {chez} (« à la
-maison »), {il} (il / elle), {e} (« » / « e » pour l'accord). Un texte avec {il} ou {e} n'est pas proposé quand le
-genre de la personne est inconnu.
+maison »), {il} (il / elle), {e} (« » / « e » pour l'accord), {village} (réglage « Nom du village » ; vide : « le village »). Un texte avec {il} ou {e}
+n'est pas proposé quand le genre de la personne est inconnu.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ NOMS = {"rumeur": "Rumeurs", "horoscope": "Horoscopes", "mot": "Mots des hôtes"
 MAXI = {"rumeur": 130, "horoscope": 240, "mot": 700, "titre": 60, "courrier": 400}   # courrier : la lettre
 MAXI_SIGNE, MAXI_REPONSE = 60, 200          # 0.26 : courrier des lecteurs « lettre ::: signature ::: réponse »
 MINI = 12
-BALISES = ("prenom", "salut", "chez", "il", "e")
+BALISES = ("prenom", "salut", "chez", "il", "e", "village")
 _SECTIONS = {"rumeur": "rumeur", "rumeurs": "rumeur", "horoscope": "horoscope", "horoscopes": "horoscope",
              "mot": "mot", "mots": "mot", "mot des hotes": "mot", "mots des hotes": "mot", "droit de reponse": "mot",
              "titre": "titre", "titres": "titre", "titres scandale": "titre", "titre scandale": "titre",
@@ -43,6 +43,7 @@ _SECTIONS = {"rumeur": "rumeur", "rumeurs": "rumeur", "horoscope": "horoscope", 
              "courrier": "courrier", "courriers": "courrier", "courrier des lecteurs": "courrier",
              "lettre": "courrier", "lettres": "courrier", "lettres de lecteurs": "courrier", "courrier du lecteur": "courrier"}
 ESSAI_PRENOM = "Maximilien"      # 10 lettres : sert à mesurer un texte à l'import
+ESSAI_VILLAGE = "Saint-Exemple-le-Haut"   # village inventé, assez long : sert aussi à mesurer
 EXIGE_PRENOM = ("rumeur", "titre", "courrier")  # 0.25.1 : sans {prenom}, écarté (0.26 : lettre aussi)
 
 
@@ -79,7 +80,7 @@ def _nettoyer(t: str) -> str:
     t = t.strip().strip("\"«»“”").strip()
     # balises écrites autrement par une IA : {Prénom}, [prenom], {{prenom}}, {PRENOM}
     t = re.sub(r"\{+\s*pr[ée]nom\s*\}+|\[\s*pr[ée]nom\s*\]", "{prenom}", t, flags=re.I)
-    t = re.sub(r"\{+\s*(salut|chez|il|e)\s*\}+", lambda m: "{" + m.group(1).lower() + "}", t, flags=re.I)
+    t = re.sub(r"\{+\s*(salut|chez|il|e|village)\s*\}+", lambda m: "{" + m.group(1).lower() + "}", t, flags=re.I)
     return t
 
 
@@ -92,7 +93,7 @@ def mesurer(sorte: str, texte: str) -> str | None:
     inconnues = {b for b in re.findall(r"\{([^{}]*)\}", texte) if b not in BALISES}
     if inconnues:
         return "balise inconnue {" + ", ".join(sorted(inconnues)) + "}"
-    essai = rendre(texte, ESSAI_PRENOM, "femme", "à la maison")
+    essai = rendre(texte, ESSAI_PRENOM, "femme", "à la maison", ESSAI_VILLAGE)
     if sorte == "courrier":
         lettre_ = lettre(essai or "")
         if not lettre_:
@@ -161,12 +162,41 @@ def salut(genre: str, prenom: str) -> str:
     return {"femme": f"Chère {prenom}", "homme": f"Cher {prenom}"}.get(genre, f"Bonjour {prenom}")
 
 
-def rendre(texte: str, prenom: str, genre: str, chez: str) -> str | None:
+def placer_village(texte: str, village: str) -> str:
+    """{village} remplacé par le nom réglé, ou par « le village » s'il est vide, avec les contractions du français :
+    « de {village} » → « du village », « d'Exemple », « des … » ; « à {village} » → « au village », « aux … » ;
+    « Le village » avec sa majuscule en début de phrase."""
+    nom = " ".join((village or "").split()) or "le village"
+    article = re.match(r"(les?)\s+(.+)$", nom, re.I)
+
+    def avant(m: re.Match) -> str:
+        prep = m.group(1)
+        de = prep[0] in "Dd"
+        if article:
+            pluriel = article.group(1).lower() == "les"
+            mot_ = ("des" if pluriel else "du") if de else ("aux" if pluriel else "au")
+            return (mot_.capitalize() if prep[0].isupper() else mot_) + " " + article.group(2)
+        if de:
+            voyelle = re.match(r"[aeiouyhàâäéèêëîïôöûüœ]", nom.lower())
+            return f"{prep[0]}'{nom}" if voyelle else f"{prep[0]}e {nom}"
+        return f"{prep} {nom}"
+
+    texte = re.sub(r"(?<![\w-])([Dd](?=e |'|’)|[Àà](?= ))(?:e |'|’| )\{village\}", avant, texte)
+
+    def seul(m: re.Match) -> str:
+        return m.group(1) + nom[0].upper() + nom[1:]
+
+    texte = re.sub(r"(^\s*|[.!?…]\s+|:::\s*|«\s*)\{village\}", seul, texte)
+    return texte.replace("{village}", nom)
+
+
+def rendre(texte: str, prenom: str, genre: str, chez: str, village: str = "") -> str | None:
     """Le texte avec ses balises remplacées ; None si le genre manque pour {il} / {e}."""
     if not genre and re.search(r"\{(il|e)\}", texte):
         return None
     valeurs = {"prenom": prenom or "notre invité", "salut": salut(genre, prenom or ""), "chez": chez or "à la maison",
                "il": "elle" if genre == "femme" else "il", "e": "e" if genre == "femme" else ""}
+    texte = placer_village(texte, village)
     # 0.25.1 : élision devant le prénom (« qu'{prenom} » → « que Paul » ou « qu'Aurore », pareil pour « de / d' »)
     voyelle = bool(re.match(r"[aeiouyhàâäéèêëîïôöûüœ]", (prenom or "n").lower()))
     texte = re.sub(r"\b([Qq]u|[Dd])(?:e |'|’)(?=\{prenom\})", lambda m: m.group(1) + ("'" if voyelle else "e "), texte)

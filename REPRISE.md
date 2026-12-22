@@ -2,6 +2,17 @@
 
 À lire en premier ; mis à jour dans le même commit que le code.
 
+> **0.39.0 (22 décembre 2026)** : réglage « Nom du village », balise `{village}` dans la banque d'inspiration (plus de nom réel dans le dépôt). Jamais essayé sur la vraie installation.
+>
+> **Geste à faire chez le propriétaire après la mise à jour** : Réglages › Les publications › La Gazette › « Nom du village », remplir puis Enregistrer. La banque déjà importée garde ses textes tels quels ; pour qu'elle suive le réglage, Connexion › Banque d'inspiration : exporter, vider, puis réimporter le nouveau fichier (réimporter sans vider ferait des presque-doublons).
+
+## Changement (22/12/2026) — 0.39.0 : nom du village
+- Réglage `village` (`publication.CHAMPS`, dans la clé « journal »). `banque.placer_village` (vide : « le village » ; contractions de / à), appelé par `banque.rendre` ; seul chemin : `main._banque_rendue` (boutons « Banque », mot automatique, exemples de l'IA). Import mesuré avec `ESSAI_VILLAGE`.
+- `_noter(..., maintenir=)` : `_annuler_efface` (réglage de texte vide devenu rempli), pour l'enregistrement et la restauration.
+- Règle : aucun nom de lieu réel du foyer dans ce dépôt public ; écrire `{village}` (tests : « Saint-Exemple »).
+- Tests : `tests/test_village_039.py`.
+- **Jamais essayé sur la vraie installation** : le réglage et les phrases sur les vrais numéros.
+
 > **0.38.0 (22 décembre 2026)** : l'IA du PC réécrit, au choix, les gros titres et les remarques de Good Evening Europe! ; socle 0.18.1. Jamais essayé sur la vraie installation.
 
 ## Changement (22/12/2026) — 0.38.0 : textes d'Eurovision

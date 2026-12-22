@@ -39,6 +39,7 @@ BALISES (exactement ainsi, avec les accolades, en minuscules, sans accent) :
 - {chez} : le lieu, par exemple « à la maison ».
 - {il} : « il » ou « elle » selon l'invité.
 - {e} : la marque du féminin, collée au mot (arrivé{e}, surpris{e}).
+- {village} : le nom du village des hôtes (« une poule de {village} », « à {village} ») ; jamais le vrai nom écrit en toutes lettres.
 Aucune autre balise. {il} et {e} dans un texte sur cinq au plus.
 
 RÈGLES DE CONTENU

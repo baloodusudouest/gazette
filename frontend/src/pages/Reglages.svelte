@@ -198,7 +198,7 @@
         <h3 class="text-courant font-semibold">La Gazette</h3>
         <p class="text-secondaire text-muted-foreground">Le livret d'un invité, au premier séjour : le monde tel qu'il était le jour de sa naissance.</p>
         <div class="grid gap-3 sm:grid-cols-2">
-          {#each ['titre', 'sous_titre', 'lieu', 'lieu_detail', 'chez', 'signature'] as cle}{@render texte(cle)}{/each}
+          {#each ['titre', 'sous_titre', 'lieu', 'lieu_detail', 'village', 'chez', 'signature'] as cle}{@render texte(cle)}{/each}
           {@render grandTexte('mot_modele')}
           <label class="flex items-center gap-3 text-secondaire">
             <input type="color" class="h-9 w-12 rounded border bg-background" bind:value={j.accent} />

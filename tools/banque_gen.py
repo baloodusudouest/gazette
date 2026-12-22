@@ -397,7 +397,7 @@ C_QUESTION = ["", "", " Que faire ?", " Est-ce normal ?", " Dois-je m'inquiéter
               " Qui peut m'aider ?", " Est-ce contagieux ?", " Que me conseillez-vous ?", " Dois-je porter plainte ?",
               " La rédaction peut-elle enquêter ?", " Est-ce un signe ?", " Comment l'en remercier ?", " Faut-il s'en réjouir ?"]
 C_SIGNE = [
-    "Un voisin inquiet", "Une tomate du jardin", "Le canapé du salon", "Une poule de Moirax", "Le facteur, ému",
+    "Un voisin inquiet", "Une tomate du jardin", "Le canapé du salon", "Une poule de {village}", "Le facteur, ému",
     "Une lectrice fidèle d'Agen", "Le hamac de la terrasse", "Un pruneau sous le choc", "La tondeuse du voisin",
     "Un pigeon voyageur", "Le chien de la maison", "Une habituée du marché", "La cafetière, en larmes",
     "Un supporter du SUA", "Le géranium du balcon", "Une cousine éloignée", "Le boulanger du coin",
@@ -451,7 +451,7 @@ def courrier():
 if __name__ == "__main__":
     parts = {"RUMEURS": rumeurs(), "HOROSCOPES": horoscopes(), "MOTS": mots(), "TITRES": titres(), "COURRIER": courrier()}
     lignes = ["# Banque d'inspiration de Gazette — fabriquée par Claude le 18/11/2026",
-              "# Balises : {prenom} {salut} {chez} {il} {e} — courrier : lettre ::: signature ::: réponse — à importer dans Réglages › Banque d'inspiration", ""]
+              "# Balises : {prenom} {salut} {chez} {il} {e} {village} — courrier : lettre ::: signature ::: réponse — à importer dans Réglages › Banque d'inspiration", ""]
     for nom, textes in parts.items():
         print(nom, len(textes))
         lignes += [f"# {nom}", *[f"- {t}" for t in textes], ""]

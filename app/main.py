@@ -734,7 +734,7 @@ _NOMS_ACTIONS_IA = {"titres": "titres", "raccourcir": "textes raccourcis", "jour
 
 
 def _noter(quoi: str, phrase: str, origine: str | None = None, service: str | None = None, avant: dict | None = None,
-           apres: dict | None = None, annulable: bool = False, detail: str | None = None):
+           apres: dict | None = None, annulable: bool = False, detail: str | None = None, maintenir: bool = False):
     """Écrit au Journal commun ; rend le numéro de la ligne (None si le journal est absent ou en panne : une panne du
     journal n'empêche jamais le geste, il est déjà fait)."""
     j = ETAT.get("journal")
@@ -742,7 +742,7 @@ def _noter(quoi: str, phrase: str, origine: str | None = None, service: str | No
         return None
     try:
         return j.ecrire(quoi, phrase, origine or _ORIGINE.get(), service, avant=avant, apres=apres, annulable=annulable,
-                        detail=detail)
+                        detail=detail, maintenir=maintenir)
     except Exception as exc:                                       # noqa: BLE001
         log.warning("geste fait, mais non noté au journal (%s)", maison.message_erreur(exc))
         return None
@@ -784,6 +784,12 @@ def _noter_enregistrement(publication_: str, repasse: bool) -> None:
     if maintenant_ - _ENREGISTREMENTS.get(publication_, -1e9) >= 60:
         _ENREGISTREMENTS[publication_] = maintenant_
         _noter("enregistrement", f"{publication_} : modifications enregistrées.")
+
+
+def _annuler_efface(avant: dict, apres: dict, cles: list[str]) -> bool:
+    """Vrai si annuler viderait un réglage rempli pour la première fois : « Annuler » demande alors l'appui maintenu
+    (socle 0.18.0, format.md : « Journal »)."""
+    return any(avant.get(k) == "" and apres[k] for k in cles)
 
 
 def _defaire_reglage(avant, apres) -> None:
@@ -1562,7 +1568,8 @@ def _banque_rendue(sorte: str, p: dict, genre: str, n: int, exclure: list[str]) 
     interdits = _interdits_de(p) if not p.get("essai_de") else []
     res: list[tuple[int, str]] = []
     for x in ETAT["base"].banque_tirer(sorte, n * 6 + 10):
-        t = B.rendre(x["texte"], _prenom(p), genre, _publication()["chez"])
+        pub = _publication()
+        t = B.rendre(x["texte"], _prenom(p), genre, pub["chez"], pub["village"])
         if not t:
             continue
         # 0.26 : une lettre se compare par son texte (pas sa signature ni sa réponse)
@@ -3635,7 +3642,8 @@ def _changer_reglages(corps, statut: int, geste: str) -> dict:
     if changes:
         noms = ", ".join(publication.LIBELLES.get(k, k) for k in changes)
         _noter("reglage", f"Réglages des publications modifiés : {noms}.", "ecran",
-               avant={k: avant.get(k) for k in changes}, apres={k: j[k] for k in changes}, annulable=True)
+               avant={k: avant.get(k) for k in changes}, apres={k: j[k] for k in changes}, annulable=True,
+               maintenir=_annuler_efface(avant, j, changes))
     return j
 
 
@@ -3740,7 +3748,8 @@ def restaurer(corps: dict = Body(...)):
     changes = [k for k in j if j[k] != avant.get(k)]
     noms = ", ".join(publication.LIBELLES.get(d["cle"], d["cle"]) for d in diff)
     _noter("restauration", f"Réglages restaurés depuis la sauvegarde du {_dc(le)} : {noms}.", "ecran",
-           avant={k: avant.get(k) for k in changes}, apres={k: j[k] for k in changes}, annulable=bool(changes))
+           avant={k: avant.get(k) for k in changes}, apres={k: j[k] for k in changes}, annulable=bool(changes),
+           maintenir=_annuler_efface(avant, j, changes))
     return {"reglages": j, "restaures": [d["cle"] for d in diff]}
 
 

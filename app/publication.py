@@ -24,6 +24,7 @@ CHAMPS = {
     "lieu": ("Nom du lieu", "Le colophon de la page 4.", 60),
     "lieu_detail": ("Sous le nom du lieu", "Par exemple la commune et le département ; vide : rien.", 80),
     "chez": ("Chez vous, avec l'article", "« au … », « à la … » : sert à « Imprimé … » et dans le mot des hôtes.", 60),
+    "village": ("Nom du village", "Remplace {village} dans les textes de la banque d'inspiration (Gazette et La Récidive, et les exemples donnés à l'IA du PC) ; vide : « le village ».", 40),
     "signature": ("Signature des hôtes", "Au bas du mot des hôtes.", 60),
     "mot_modele": ("Mot des hôtes par défaut", "{date}, {prenom} et {chez} sont remplacés ; une ligne vide sépare les paragraphes.", 1500),
     "accent": ("Couleur d'accent", "Titres de rubrique, chiffres, lettrine (#RRGGBB).", 7),
@@ -49,7 +50,7 @@ R_MOT = ("{salut}, vous avez lu notre enquête : nous assumons tout. Les hôtes 
          "vous nous avez manqué.\n\n"
          "Votre chambre est prête. Rien ne sortira de la maison, hormis ce journal, et il est à vous.")
 DEFAUTS = {"titre": "La Gazette", "sous_titre": "Le monde tel qu'il était le jour de votre naissance",
-           "lieu": "La maison", "lieu_detail": "", "chez": "à la maison", "signature": "Vos hôtes",
+           "lieu": "La maison", "lieu_detail": "", "village": "", "chez": "à la maison", "signature": "Vos hôtes",
            "mot_modele": MOT, "accent": "#9E1B1B", "larousse": True,
            "r_titre": "La Récidive", "r_accroche_femme": "Elle est revenue, nous aussi",
            "r_accroche_homme": "Il est revenu, nous aussi", "r_accroche_autre": "{prenom} est de retour, nous aussi",

@@ -1,5 +1,5 @@
 # Banque d'inspiration de Gazette — fabriquée par Claude le 18/11/2026
-# Balises : {prenom} {salut} {chez} {il} {e} — courrier : lettre ::: signature ::: réponse — à importer dans Réglages › Banque d'inspiration
+# Balises : {prenom} {salut} {chez} {il} {e} {village} — courrier : lettre ::: signature ::: réponse — à importer dans Réglages › Banque d'inspiration
 
 # RUMEURS
 - À en croire le répondeur, {prenom} aurait chanté la Marseillaise à un pigeon sous la pluie.
@@ -4014,7 +4014,7 @@
 - {prenom} m'a raconté une histoire si drôle que mon dentier est tombé dans la soupe. Qui peut m'aider ? ::: Un supporter du SUA ::: La rédaction a vérifié : tout est vrai, et même pire.
 - {prenom} a rangé ma cuisine pendant que je dormais. Je ne retrouve plus rien, mais c'est magnifique. Comment l'en remercier ? ::: Un voisin inquiet ::: Nous vous conseillons de prévenir les voisins, et de mettre la bouilloire.
 - {prenom} a trié mes chaussettes par couleur, par taille et par humeur. Que me conseillez-vous ? ::: L'oreiller de la chambre d'amis ::: La rédaction prend note et prépare une édition spéciale.
-- Chaque fois que {prenom} passe devant chez moi, mes géraniums se mettent à pousser plus vite. Que faire ? ::: Une poule de Moirax ::: La rédaction a ouvert une enquête, entre deux siestes.
+- Chaque fois que {prenom} passe devant chez moi, mes géraniums se mettent à pousser plus vite. Que faire ? ::: Une poule de {village} ::: La rédaction a ouvert une enquête, entre deux siestes.
 - {prenom} a gagné notre concours de belote sans jamais regarder ses cartes. Comment l'en remercier ? ::: La radio locale ::: Rien d'anormal : c'est l'effet habituel de notre invité{e}.
 - {prenom} a rangé ma cuisine pendant que je dormais. Je ne retrouve plus rien, mais c'est magnifique. Dois-je m'inquiéter ? ::: Un lecteur assidu ::: La rédaction décline toute responsabilité, mais pas l'apéritif.
 - Depuis la visite de {prenom}, mes poules pondent des œufs presque carrés. Que faire ? ::: Le boulanger du coin ::: Nous vous conseillons de prévenir les voisins, et de mettre la bouilloire.
@@ -4144,7 +4144,7 @@
 - {prenom} a répondu à toutes les questions du quiz de la radio locale avant l'animateur. Faut-il prévenir le maire ? ::: Une chaise longue fatiguée ::: Nous vous conseillons de prévenir les voisins, et de mettre la bouilloire.
 - {prenom} a appris à mon perroquet une chanson que je n'arrive plus à lui faire oublier. Dois-je porter plainte ? ::: Un canard du lac ::: Votre lettre a été lue à voix haute au petit-déjeuner.
 - Le chien du voisin ne remue la queue que pour {prenom}, et cela me vexe un peu. Dois-je porter plainte ? ::: Une chaise longue fatiguée ::: Ne changez rien, c'est parfait.
-- {prenom} a fait la vaisselle en chantant de l'opéra. Les assiettes brillent encore. Qui peut m'aider ? ::: Une poule de Moirax ::: Nous avons posé la question à l'intéressé{e}, qui a éclaté de rire.
+- {prenom} a fait la vaisselle en chantant de l'opéra. Les assiettes brillent encore. Qui peut m'aider ? ::: Une poule de {village} ::: Nous avons posé la question à l'intéressé{e}, qui a éclaté de rire.
 - {prenom} m'a raconté une histoire si drôle que mon dentier est tombé dans la soupe. Que me conseillez-vous ? ::: La cloche de l'église ::: Rassurez-vous, la science non plus n'a pas d'explication.
 - Le chien du voisin ne remue la queue que pour {prenom}, et cela me vexe un peu. Est-ce un signe ? ::: Le facteur, ému ::: La rédaction conseille de prolonger le séjour.
 - Depuis le passage de {prenom}, la boulangerie ne vend plus que des croissants en forme de cœur. Comment l'en remercier ? ::: Un témoin qui préfère rester anonyme ::: La rédaction confirme et en redemande.
@@ -4208,7 +4208,7 @@
 - {prenom} m'a emprunté mon arrosoir et me le rend toujours rempli de confettis. Est-ce normal ? ::: L'oreiller de la chambre d'amis ::: Le comité de rédaction a voté : c'est une bonne nouvelle.
 - J'ai trouvé une plume de paon dans ma boîte aux lettres, signée {prenom}. Faut-il prévenir le maire ? ::: Le réveil de la chambre d'amis ::: Nos experts se penchent sur votre cas avec le plus grand sérieux.
 - {prenom} a garé sa voiture si droit que le géomètre est venu prendre des photos. Faut-il s'en réjouir ? ::: La cloche de l'église ::: Le comité de rédaction a voté : c'est une bonne nouvelle.
-- {prenom} a appris la valse à mon épouvantail. Il ne veut plus garder le champ. La rédaction peut-elle enquêter ? ::: Une poule de Moirax ::: La rédaction conseille de prolonger le séjour.
+- {prenom} a appris la valse à mon épouvantail. Il ne veut plus garder le champ. La rédaction peut-elle enquêter ? ::: Une poule de {village} ::: La rédaction conseille de prolonger le séjour.
 - {prenom} a gagné une partie de pétanque contre le président du club, devant témoins. Dois-je m'inquiéter ? ::: L'épouvantail du champ ::: Votre lettre a été lue à voix haute au petit-déjeuner.
 - Depuis le départ de {prenom}, la maison paraît bien calme, et le frigo bien plein. ::: Le grille-pain de la cuisine ::: Nous vous conseillons de prévenir les voisins, et de mettre la bouilloire.
 - Je soupçonne {prenom} d'avoir fini le dernier morceau de fromage et d'avoir accusé le chien. Qui peut m'aider ? ::: Le GPS de la voiture ::: Votre cas n'est pas isolé : la maison entière est touchée.
@@ -4319,7 +4319,7 @@
 - Depuis que {prenom} a dormi dans la chambre d'amis, l'oreiller ne veut plus servir à personne d'autre. Que me conseillez-vous ? ::: Le parapluie de l'entrée ::: C'est un signe, et il est excellent.
 - {prenom} a fait la vaisselle en chantant de l'opéra. Les assiettes brillent encore. Qui peut m'aider ? ::: Une confiture de figues ::: La rédaction prend note et prépare une édition spéciale.
 - {prenom} a trié mes chaussettes par couleur, par taille et par humeur. Est-ce un signe ? ::: Une tomate du jardin ::: Rien d'anormal : c'est l'effet habituel de notre invité{e}.
-- Le chien du voisin ne remue la queue que pour {prenom}, et cela me vexe un peu. Dois-je porter plainte ? ::: Une poule de Moirax ::: Rassurez-vous, la science non plus n'a pas d'explication.
+- Le chien du voisin ne remue la queue que pour {prenom}, et cela me vexe un peu. Dois-je porter plainte ? ::: Une poule de {village} ::: Rassurez-vous, la science non plus n'a pas d'explication.
 - J'ai vu {prenom} saluer le rond-point de la sortie d'Agen avec une révérence parfaite. Dois-je m'inquiéter ? ::: La radio locale ::: La rédaction plaide coupable, avec le sourire.
 - {prenom} a gagné notre concours de belote sans jamais regarder ses cartes. La rédaction peut-elle enquêter ? ::: Le facteur, ému ::: Courage : le prochain séjour est déjà dans les tuyaux.
 - {prenom} a appelé ma plante verte par son prénom. Elle a fleuri dans la nuit. Comment l'en remercier ? ::: Le grille-pain de la cuisine ::: La rédaction confirme et en redemande.
@@ -4342,7 +4342,7 @@
 - {prenom} a fait la vaisselle en chantant de l'opéra. Les assiettes brillent encore. Est-ce contagieux ? ::: Le canapé du salon ::: Nous vous recommandons la patience, et une part de gâteau.
 - J'ai invité {prenom} à prendre le café et il est resté trois heures à parler de pruneaux. Que faire ? ::: La plante verte du salon ::: Rassurez-vous, la science non plus n'a pas d'explication.
 - Depuis que {prenom} est passé{e} au potager, mes tomates se tiennent plus droites. Faut-il s'en réjouir ? ::: La radio locale ::: La rédaction décline toute responsabilité, mais pas l'apéritif.
-- {prenom} a chanté sous la douche et toute la vallée a applaudi. ::: Une poule de Moirax ::: Nous avons posé la question à l'intéressé{e}, qui a éclaté de rire.
+- {prenom} a chanté sous la douche et toute la vallée a applaudi. ::: Une poule de {village} ::: Nous avons posé la question à l'intéressé{e}, qui a éclaté de rire.
 - J'ai invité {prenom} à prendre le café et il est resté trois heures à parler de pruneaux. Est-ce normal ? ::: Une habituée du marché ::: Nos experts se penchent sur votre cas avec le plus grand sérieux.
 - Depuis la venue de {prenom}, le Wi-Fi capte même dans la cave. ::: La plante verte du salon ::: Patience : ce genre de miracle se reproduit souvent ici.
 - Depuis le départ de {prenom}, la maison paraît bien calme, et le frigo bien plein. Que faire ? ::: Une grenouille de la mare ::: La rédaction ne peut rien pour vous, à part rire avec vous.
@@ -4506,13 +4506,13 @@
 - Depuis que {prenom} a dormi ici, le réveil sonne avec plus de douceur. Est-ce un signe ? ::: Le hérisson du jardin ::: Patience : ce genre de miracle se reproduit souvent ici.
 - {prenom} a lu mon horoscope à voix haute et tout s'est réalisé avant midi. La rédaction peut-elle enquêter ? ::: Un admirateur discret ::: Le comité de rédaction a voté : c'est une bonne nouvelle.
 - {prenom} a garé sa voiture si droit que le géomètre est venu prendre des photos. ::: Un admirateur discret ::: Nous classons l'affaire, faute de preuves et de sérieux.
-- {prenom} a lu mon horoscope à voix haute et tout s'est réalisé avant midi. Que faire ? ::: Une poule de Moirax ::: Rassurez-vous, la science non plus n'a pas d'explication.
+- {prenom} a lu mon horoscope à voix haute et tout s'est réalisé avant midi. Que faire ? ::: Une poule de {village} ::: Rassurez-vous, la science non plus n'a pas d'explication.
 - Depuis la visite de {prenom}, mes poules pondent des œufs presque carrés. La rédaction peut-elle enquêter ? ::: La radio locale ::: La rédaction conseille de prolonger le séjour.
 - J'ai prêté un livre à {prenom} et il m'est revenu avec un marque-page en dentelle. Faut-il s'en réjouir ? ::: Le coq du poulailler ::: La rédaction plaide coupable, avec le sourire.
 - {prenom} a reconnu à l'aveugle les douze confitures de ma grand-mère. Dois-je porter plainte ? ::: Une voisine curieuse ::: Nos experts se penchent sur votre cas avec le plus grand sérieux.
 - J'ai vu {prenom} saluer le rond-point de la sortie d'Agen avec une révérence parfaite. Que faire ? ::: La radio locale ::: C'est un signe, et il est excellent.
 - Le chien du voisin ne remue la queue que pour {prenom}, et cela me vexe un peu. Qui peut m'aider ? ::: Le canapé du salon ::: Nous classons l'affaire, faute de preuves et de sérieux.
-- {prenom} m'a emprunté mon arrosoir et me le rend toujours rempli de confettis. Faut-il s'en réjouir ? ::: Une poule de Moirax ::: Nous transmettons, sans garantie de résultat.
+- {prenom} m'a emprunté mon arrosoir et me le rend toujours rempli de confettis. Faut-il s'en réjouir ? ::: Une poule de {village} ::: Nous transmettons, sans garantie de résultat.
 - {prenom} a lu mon horoscope à voix haute et tout s'est réalisé avant midi. Dois-je porter plainte ? ::: Un supporter du SUA ::: La rédaction vous remercie pour ce témoignage bouleversant.
 - Je soupçonne {prenom} d'avoir fini le dernier morceau de fromage et d'avoir accusé le chien. Qui peut m'aider ? ::: Une confiture de figues ::: C'est un signe, et il est excellent.
 - Ma voisine prétend que {prenom} lui a appris à siffler avec deux doigts en une soirée. Est-ce contagieux ? ::: Une voisine curieuse ::: Votre cas n'est pas isolé : la maison entière est touchée.
@@ -4535,7 +4535,7 @@
 - {prenom} a fait une tarte si bonne que le facteur a sonné trois fois. Dois-je m'inquiéter ? ::: Le grille-pain de la cuisine ::: Nous transmettons, sans garantie de résultat.
 - {prenom} a fait la vaisselle en chantant de l'opéra. Les assiettes brillent encore. ::: L'épouvantail du champ ::: La rédaction vous remercie pour ce témoignage bouleversant.
 - Ma tondeuse a démarré toute seule en entendant le nom de {prenom}. Faut-il s'en réjouir ? ::: Le facteur, ému ::: Affaire suivie de près par notre service des rumeurs.
-- Les canards du lac font la queue pour dire bonjour à {prenom}. ::: Une poule de Moirax ::: La rédaction conseille de prolonger le séjour.
+- Les canards du lac font la queue pour dire bonjour à {prenom}. ::: Une poule de {village} ::: La rédaction conseille de prolonger le séjour.
 - {prenom} a laissé un mot sur mon pare-brise : « Bravo pour le créneau ». Je suis ému. ::: Un témoin qui préfère rester anonyme ::: C'est contagieux, et c'est tant mieux.
 - Depuis que {prenom} a dormi dans la chambre d'amis, l'oreiller ne veut plus servir à personne d'autre. Est-ce contagieux ? ::: La tondeuse du voisin ::: La rédaction conseille de prolonger le séjour.
 - Le hérisson du jardin ne sort plus que lorsque {prenom} est sur la terrasse. Est-ce un signe ? ::: Le géranium du balcon ::: La rédaction plaide coupable, avec le sourire.
@@ -4695,7 +4695,7 @@
 - {prenom} a garé sa voiture si droit que le géomètre est venu prendre des photos. Que faire ? ::: La cloche de l'église ::: Rassurez-vous, la science non plus n'a pas d'explication.
 - {prenom} a appris la valse à mon épouvantail. Il ne veut plus garder le champ. Dois-je porter plainte ? ::: La tondeuse du voisin ::: La rédaction prend note et prépare une édition spéciale.
 - {prenom} a laissé un mot sur mon pare-brise : « Bravo pour le créneau ». Je suis ému. Dois-je porter plainte ? ::: Une tomate du jardin ::: Nous vous conseillons de prévenir les voisins, et de mettre la bouilloire.
-- Ma voisine prétend que {prenom} lui a appris à siffler avec deux doigts en une soirée. Comment l'en remercier ? ::: Une poule de Moirax ::: Nous vous conseillons de prévenir les voisins, et de mettre la bouilloire.
+- Ma voisine prétend que {prenom} lui a appris à siffler avec deux doigts en une soirée. Comment l'en remercier ? ::: Une poule de {village} ::: Nous vous conseillons de prévenir les voisins, et de mettre la bouilloire.
 - Mon aspirateur robot suit {prenom} partout comme un petit chien. Est-ce contagieux ? ::: Le géranium du balcon ::: Nous classons l'affaire, faute de preuves et de sérieux.
 - {prenom} a garé sa voiture si droit que le géomètre est venu prendre des photos. ::: Une habituée du marché ::: Gardez cette lettre : elle prendra de la valeur.
 - {prenom} a rangé ma cuisine pendant que je dormais. Je ne retrouve plus rien, mais c'est magnifique. Est-ce un signe ? ::: Une confiture de figues ::: Patience : ce genre de miracle se reproduit souvent ici.
@@ -4765,14 +4765,14 @@
 - {prenom} a fait rire ma tante, qui n'avait pas ri depuis le Tour de France de 1987. La rédaction peut-elle enquêter ? ::: Un pruneau sous le choc ::: La rédaction décline toute responsabilité, mais pas l'apéritif.
 - J'ai prêté un livre à {prenom} et il m'est revenu avec un marque-page en dentelle. Comment l'en remercier ? ::: Une voisine curieuse ::: Gardez cette lettre : elle prendra de la valeur.
 - J'ai invité {prenom} à prendre le café et il est resté trois heures à parler de pruneaux. Faut-il prévenir le maire ? ::: Un voisin inquiet ::: Nous classons l'affaire, faute de preuves et de sérieux.
-- {prenom} a appris la valse à mon épouvantail. Il ne veut plus garder le champ. Dois-je porter plainte ? ::: Une poule de Moirax ::: La rédaction plaide coupable, avec le sourire.
+- {prenom} a appris la valse à mon épouvantail. Il ne veut plus garder le champ. Dois-je porter plainte ? ::: Une poule de {village} ::: La rédaction plaide coupable, avec le sourire.
 - Depuis la venue de {prenom}, le Wi-Fi capte même dans la cave. ::: Une habituée du marché ::: La rédaction prend note et prépare une édition spéciale.
 - {prenom} a raconté une blague au marchand de légumes, qui m'a fait une remise de dix pour cent. Faut-il s'en réjouir ? ::: La radio locale ::: La rédaction confirme et en redemande.
 - Mon aspirateur robot suit {prenom} partout comme un petit chien. Dois-je porter plainte ? ::: Un pigeon voyageur ::: La rédaction ne peut rien pour vous, à part rire avec vous.
 - {prenom} a lu mon horoscope à voix haute et tout s'est réalisé avant midi. Que me conseillez-vous ? ::: Une confiture de figues ::: Nous transmettons, sans garantie de résultat.
 - J'ai trouvé une plume de paon dans ma boîte aux lettres, signée {prenom}. Qui peut m'aider ? ::: Le club de belote ::: La rédaction confirme et en redemande.
 - Les canards du lac font la queue pour dire bonjour à {prenom}. Dois-je m'inquiéter ? ::: Une habituée du marché ::: Nous vous conseillons de prévenir les voisins, et de mettre la bouilloire.
-- {prenom} a offert des chouquettes à toute la rue, et maintenant tout le monde attend son retour. Dois-je m'inquiéter ? ::: Une poule de Moirax ::: Ne changez rien, c'est parfait.
+- {prenom} a offert des chouquettes à toute la rue, et maintenant tout le monde attend son retour. Dois-je m'inquiéter ? ::: Une poule de {village} ::: Ne changez rien, c'est parfait.
 - Je soupçonne {prenom} d'avoir fini le dernier morceau de fromage et d'avoir accusé le chien. La rédaction peut-elle enquêter ? ::: Le chien de la maison ::: Gardez cette lettre : elle prendra de la valeur.
 - Les canards du lac font la queue pour dire bonjour à {prenom}. ::: Une cousine éloignée ::: Rien d'anormal : c'est l'effet habituel de notre invité{e}.
 - Les canards du lac font la queue pour dire bonjour à {prenom}. Comment l'en remercier ? ::: Un voisin inquiet ::: La rédaction confirme et en redemande.
@@ -4848,14 +4848,14 @@
 - {prenom} a appelé ma plante verte par son prénom. Elle a fleuri dans la nuit. Qui peut m'aider ? ::: Le marchand de légumes ::: La rédaction plaide coupable, avec le sourire.
 - {prenom} a lu mon horoscope à voix haute et tout s'est réalisé avant midi. Que faire ? ::: Une grenouille de la mare ::: La rédaction conseille de prolonger le séjour.
 - {prenom} a appelé ma plante verte par son prénom. Elle a fleuri dans la nuit. Est-ce contagieux ? ::: Un témoin qui préfère rester anonyme ::: Votre cas n'est pas isolé : la maison entière est touchée.
-- J'ai vu {prenom} saluer le rond-point de la sortie d'Agen avec une révérence parfaite. ::: Une poule de Moirax ::: Nous transmettons, sans garantie de résultat.
+- J'ai vu {prenom} saluer le rond-point de la sortie d'Agen avec une révérence parfaite. ::: Une poule de {village} ::: Nous transmettons, sans garantie de résultat.
 - {prenom} a chanté sous la douche et toute la vallée a applaudi. Est-ce normal ? ::: Un canard du lac ::: La rédaction plaide coupable, avec le sourire.
 - J'ai croisé {prenom} au marché en train de négocier le prix d'un melon avec beaucoup d'éloquence. Faut-il prévenir le maire ? ::: Une grenouille de la mare ::: La rédaction plaide coupable, avec le sourire.
 - {prenom} a raconté une blague au marchand de légumes, qui m'a fait une remise de dix pour cent. Faut-il prévenir le maire ? ::: Le club de belote ::: La rédaction a vérifié : tout est vrai, et même pire.
 - Mon parapluie refuse de s'ouvrir quand {prenom} n'est pas là pour l'admirer. Dois-je m'inquiéter ? ::: La cafetière, en larmes ::: La rédaction vous envoie tout son soutien et un pot de confiture.
 - J'ai vu {prenom} saluer le rond-point de la sortie d'Agen avec une révérence parfaite. ::: Un admirateur discret ::: C'est contagieux, et c'est tant mieux.
 - {prenom} a appris la valse à mon épouvantail. Il ne veut plus garder le champ. Est-ce un signe ? ::: La plante verte du salon ::: Nous n'avons pas les moyens de lutter, et nous n'en avons pas envie.
-- Chaque fois que {prenom} passe devant chez moi, mes géraniums se mettent à pousser plus vite. Faut-il s'en réjouir ? ::: Une poule de Moirax ::: C'est contagieux, et c'est tant mieux.
+- Chaque fois que {prenom} passe devant chez moi, mes géraniums se mettent à pousser plus vite. Faut-il s'en réjouir ? ::: Une poule de {village} ::: C'est contagieux, et c'est tant mieux.
 - {prenom} a battu mon record de sieste dans le hamac. Je demande une revanche. Que me conseillez-vous ? ::: Une habituée du marché ::: Rien d'anormal : c'est l'effet habituel de notre invité{e}.
 - {prenom} a répondu à toutes les questions du quiz de la radio locale avant l'animateur. Que me conseillez-vous ? ::: Une lectrice fidèle d'Agen ::: Ne changez rien, c'est parfait.
 - {prenom} a appris la valse à mon épouvantail. Il ne veut plus garder le champ. Est-ce normal ? ::: Une grenouille de la mare ::: La rédaction a ouvert une enquête, entre deux siestes.
@@ -4883,7 +4883,7 @@
 - Depuis le passage de {prenom}, la boulangerie ne vend plus que des croissants en forme de cœur. Faut-il s'en réjouir ? ::: Un témoin qui préfère rester anonyme ::: Nous vous recommandons la patience, et une part de gâteau.
 - {prenom} a appelé ma plante verte par son prénom. Elle a fleuri dans la nuit. ::: Le GPS de la voiture ::: La rédaction décline toute responsabilité, mais pas l'apéritif.
 - Depuis le passage de {prenom}, la boulangerie ne vend plus que des croissants en forme de cœur. ::: L'épouvantail du champ ::: Patience : ce genre de miracle se reproduit souvent ici.
-- {prenom} a laissé un mot sur mon pare-brise : « Bravo pour le créneau ». Je suis ému. Que me conseillez-vous ? ::: Une poule de Moirax ::: Nos experts se penchent sur votre cas avec le plus grand sérieux.
+- {prenom} a laissé un mot sur mon pare-brise : « Bravo pour le créneau ». Je suis ému. Que me conseillez-vous ? ::: Une poule de {village} ::: Nos experts se penchent sur votre cas avec le plus grand sérieux.
 - Ma tondeuse a démarré toute seule en entendant le nom de {prenom}. ::: La boîte aux lettres ::: La rédaction a ouvert une enquête, entre deux siestes.
 - Le chien du voisin ne remue la queue que pour {prenom}, et cela me vexe un peu. Que faire ? ::: Une voisine curieuse ::: Nous vous recommandons la patience, et une part de gâteau.
 - {prenom} a rangé ma cuisine pendant que je dormais. Je ne retrouve plus rien, mais c'est magnifique. Comment l'en remercier ? ::: Une cousine éloignée ::: La rédaction prend note et prépare une édition spéciale.
@@ -4897,7 +4897,7 @@
 - J'ai croisé {prenom} au marché en train de négocier le prix d'un melon avec beaucoup d'éloquence. ::: Un admirateur discret ::: La rédaction confirme et en redemande.
 - {prenom} a appelé ma plante verte par son prénom. Elle a fleuri dans la nuit. Dois-je porter plainte ? ::: Une cousine éloignée ::: Votre cas n'est pas isolé : la maison entière est touchée.
 - {prenom} a reconnu à l'aveugle les douze confitures de ma grand-mère. Comment l'en remercier ? ::: La cafetière, en larmes ::: Votre lettre a été lue à voix haute au petit-déjeuner.
-- Mon parapluie refuse de s'ouvrir quand {prenom} n'est pas là pour l'admirer. Comment l'en remercier ? ::: Une poule de Moirax ::: Nous vous recommandons la patience, et une part de gâteau.
+- Mon parapluie refuse de s'ouvrir quand {prenom} n'est pas là pour l'admirer. Comment l'en remercier ? ::: Une poule de {village} ::: Nous vous recommandons la patience, et une part de gâteau.
 - {prenom} a gagné notre concours de belote sans jamais regarder ses cartes. Est-ce contagieux ? ::: Le club de belote ::: Le comité de rédaction a voté : c'est une bonne nouvelle.
 - Depuis la visite de {prenom}, mes poules pondent des œufs presque carrés. La rédaction peut-elle enquêter ? ::: Une habituée du marché ::: Courage : le prochain séjour est déjà dans les tuyaux.
 - Mon parapluie refuse de s'ouvrir quand {prenom} n'est pas là pour l'admirer. ::: Une chaise longue fatiguée ::: Nous avons posé la question à l'intéressé{e}, qui a éclaté de rire.
@@ -4909,7 +4909,7 @@
 - J'ai croisé {prenom} au marché en train de négocier le prix d'un melon avec beaucoup d'éloquence. Que faire ? ::: Une fourmi travailleuse ::: Affaire suivie de près par notre service des rumeurs.
 - La cloche de l'église a sonné treize coups le jour de l'arrivée de {prenom}. Qui peut m'aider ? ::: Une fourmi travailleuse ::: La rédaction confirme et en redemande.
 - {prenom} a appris la valse à mon épouvantail. Il ne veut plus garder le champ. Dois-je porter plainte ? ::: La cafetière, en larmes ::: Ne changez rien, c'est parfait.
-- Mon parapluie refuse de s'ouvrir quand {prenom} n'est pas là pour l'admirer. Que me conseillez-vous ? ::: Une poule de Moirax ::: Nos experts se penchent sur votre cas avec le plus grand sérieux.
+- Mon parapluie refuse de s'ouvrir quand {prenom} n'est pas là pour l'admirer. Que me conseillez-vous ? ::: Une poule de {village} ::: Nos experts se penchent sur votre cas avec le plus grand sérieux.
 - Depuis que {prenom} a dormi ici, le réveil sonne avec plus de douceur. Est-ce normal ? ::: Le marchand de légumes ::: La rédaction a ouvert une enquête, entre deux siestes.
 - Mon parapluie refuse de s'ouvrir quand {prenom} n'est pas là pour l'admirer. Comment l'en remercier ? ::: Un pruneau sous le choc ::: Votre cas n'est pas isolé : la maison entière est touchée.
 - {prenom} a reconnu à l'aveugle les douze confitures de ma grand-mère. Qui peut m'aider ? ::: Le club de belote ::: Nous vous recommandons la patience, et une part de gâteau.
@@ -4928,12 +4928,12 @@
 - J'ai croisé {prenom} au marché en train de négocier le prix d'un melon avec beaucoup d'éloquence. La rédaction peut-elle enquêter ? ::: Une chaise longue fatiguée ::: La rédaction vous envoie tout son soutien et un pot de confiture.
 - {prenom} a laissé un mot sur mon pare-brise : « Bravo pour le créneau ». Je suis ému. Faut-il s'en réjouir ? ::: Le club de belote ::: Nous avons posé la question à l'intéressé{e}, qui a éclaté de rire.
 - {prenom} a laissé un mot sur mon pare-brise : « Bravo pour le créneau ». Je suis ému. Faut-il prévenir le maire ? ::: Le marchand de légumes ::: Nous n'avons pas les moyens de lutter, et nous n'en avons pas envie.
-- La cloche de l'église a sonné treize coups le jour de l'arrivée de {prenom}. Faut-il prévenir le maire ? ::: Une poule de Moirax ::: Nous vous recommandons la patience, et une part de gâteau.
+- La cloche de l'église a sonné treize coups le jour de l'arrivée de {prenom}. Faut-il prévenir le maire ? ::: Une poule de {village} ::: Nous vous recommandons la patience, et une part de gâteau.
 - Mon aspirateur robot suit {prenom} partout comme un petit chien. Faut-il prévenir le maire ? ::: Une habituée du marché ::: Votre cas n'est pas isolé : la maison entière est touchée.
 - {prenom} a répondu à toutes les questions du quiz de la radio locale avant l'animateur. Dois-je porter plainte ? ::: Un lecteur assidu ::: Nous transmettons, sans garantie de résultat.
 - {prenom} a répondu à toutes les questions du quiz de la radio locale avant l'animateur. Que faire ? ::: Le facteur, ému ::: Votre cas n'est pas isolé : la maison entière est touchée.
 - Depuis la visite de {prenom}, mes poules pondent des œufs presque carrés. Qui peut m'aider ? ::: Une cousine éloignée ::: C'est contagieux, et c'est tant mieux.
-- {prenom} a appelé ma plante verte par son prénom. Elle a fleuri dans la nuit. Comment l'en remercier ? ::: Une poule de Moirax ::: Votre cas n'est pas isolé : la maison entière est touchée.
+- {prenom} a appelé ma plante verte par son prénom. Elle a fleuri dans la nuit. Comment l'en remercier ? ::: Une poule de {village} ::: Votre cas n'est pas isolé : la maison entière est touchée.
 - {prenom} m'a raconté une histoire si drôle que mon dentier est tombé dans la soupe. Comment l'en remercier ? ::: Un admirateur discret ::: C'est contagieux, et c'est tant mieux.
 - {prenom} a appelé ma plante verte par son prénom. Elle a fleuri dans la nuit. ::: Le parapluie de l'entrée ::: Rien d'anormal : c'est l'effet habituel de notre invité{e}.
 - {prenom} a reconnu à l'aveugle les douze confitures de ma grand-mère. Comment l'en remercier ? ::: Un canard du lac ::: Nous transmettons, sans garantie de résultat.
@@ -4968,13 +4968,13 @@
 - Mon aspirateur robot suit {prenom} partout comme un petit chien. Est-ce contagieux ? ::: Le parapluie de l'entrée ::: Nous n'avons pas les moyens de lutter, et nous n'en avons pas envie.
 - Mon aspirateur robot suit {prenom} partout comme un petit chien. ::: Le parapluie de l'entrée ::: Nous transmettons, sans garantie de résultat.
 - {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Un pruneau sous le choc ::: Patience : ce genre de miracle se reproduit souvent ici.
-- {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Une poule de Moirax ::: La rédaction conseille de prolonger le séjour.
+- {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Une poule de {village} ::: La rédaction conseille de prolonger le séjour.
 - Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Le facteur, ému ::: Courage : le prochain séjour est déjà dans les tuyaux.
 - {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Le parapluie de l'entrée ::: Nous avons posé la question à l'intéressé{e}, qui a éclaté de rire.
 - {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Un supporter du SUA ::: La rédaction confirme et en redemande.
 - Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Le coq du poulailler ::: Nos experts se penchent sur votre cas avec le plus grand sérieux.
 - Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Une habituée du marché ::: Rien d'anormal : c'est l'effet habituel de notre invité{e}.
-- {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Une poule de Moirax ::: La rédaction a ouvert une enquête, entre deux siestes.
+- {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Une poule de {village} ::: La rédaction a ouvert une enquête, entre deux siestes.
 - {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Un supporter du SUA ::: La rédaction a ouvert une enquête, entre deux siestes.
 - {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Le parapluie de l'entrée ::: Nous transmettons, sans garantie de résultat.
 - Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: Un canard du lac ::: Nous avons posé la question à l'intéressé{e}, qui a éclaté de rire.
@@ -4988,7 +4988,7 @@
 - Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: Le hamac de la terrasse ::: La rédaction a ouvert une enquête, entre deux siestes.
 - Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: Le hamac de la terrasse ::: Nous n'avons pas les moyens de lutter, et nous n'en avons pas envie.
 - {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: L'épouvantail du champ ::: La rédaction décline toute responsabilité, mais pas l'apéritif.
-- Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: Une poule de Moirax ::: Nous transmettons, sans garantie de résultat.
+- Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: Une poule de {village} ::: Nous transmettons, sans garantie de résultat.
 - Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: Le coq du poulailler ::: La rédaction a ouvert une enquête, entre deux siestes.
 - {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Une lectrice fidèle d'Agen ::: Nous vous suggérons de vous asseoir et de savourer.
 - Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: Le facteur, ému ::: Courage : le prochain séjour est déjà dans les tuyaux.
@@ -4997,7 +4997,7 @@
 - Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Le facteur, ému ::: Nous n'avons pas les moyens de lutter, et nous n'en avons pas envie.
 - {prenom} a goûté ma confiture de figues et a pleuré de joie. Dois-je en refaire ? ::: Le boulanger du coin ::: La rédaction décline toute responsabilité, mais pas l'apéritif.
 - Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: La boîte aux lettres ::: La rédaction a ouvert une enquête, entre deux siestes.
-- Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Une poule de Moirax ::: Nous vous suggérons de vous asseoir et de savourer.
+- Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Une poule de {village} ::: Nous vous suggérons de vous asseoir et de savourer.
 - Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: Une cousine éloignée ::: La rédaction a vérifié : tout est vrai, et même pire.
 - Mon chien a déménagé dans la valise de {prenom}. Comment le récupérer ? ::: Une lectrice fidèle d'Agen ::: La rédaction vous envoie tout son soutien et un pot de confiture.
 - Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Une voisine curieuse ::: Patience : ce genre de miracle se reproduit souvent ici.
@@ -5008,5 +5008,5 @@
 - Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Un supporter du SUA ::: La rédaction décline toute responsabilité, mais pas l'apéritif.
 - Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Un voisin inquiet ::: Courage : le prochain séjour est déjà dans les tuyaux.
 - Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: L'épouvantail du champ ::: La rédaction décline toute responsabilité, mais pas l'apéritif.
-- Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Une poule de Moirax ::: C'est contagieux, et c'est tant mieux.
+- Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Une poule de {village} ::: C'est contagieux, et c'est tant mieux.
 - Depuis le passage de {prenom}, mon grille-pain ne brûle plus rien. Est-ce un miracle ? ::: Le hamac de la terrasse ::: Nous avons posé la question à l'intéressé{e}, qui a éclaté de rire.

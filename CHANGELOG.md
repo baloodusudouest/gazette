@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 0.39.0 — 22 décembre 2026 (« Nom du village » : un réglage, plus aucun nom réel dans le dépôt)
+Remarque d'Ultron : la banque d'inspiration livrée dans le dépôt public portait le nom réel du village des hôtes.
+- **Réglages › Les publications › La Gazette › « Nom du village »** (40 caractères au plus, vide au départ, gardé seulement dans la base de l'appli). La banque d'inspiration écrit `{village}`, remplacé au moment où un texte est proposé (ou donné en exemple à l'IA du PC) ; le texte choisi entre tel quel dans l'aperçu et le PDF.
+- Champ vide : « le village », avec les contractions (« une poule du village », « au village ») ; un nom réglé suit la même règle (« d'… », « du … », « des … »).
+- Le changement est une ligne au Journal, annulable ; au premier remplissage d'un réglage vide, « Annuler » demande l'appui maintenu (vaut aussi pour les autres réglages des publications remplis pour la première fois).
+- `{village}` accepté à l'import de la banque, gardé à l'export.
+- Les textes déjà importés dans l'appli ne sont pas modifiés.
+- Jamais essayé sur la vraie installation.
+
 ## 0.38.0 — 22 décembre 2026 (l'IA réécrit les titres et les remarques du livret Eurovision ; socle 0.18.1)
 **Interface**
 - Sur le numéro de **Good Evening Europe!** (demande du propriétaire), un bloc « Les gros titres et les remarques » : un ton à toucher (**Tabloïd moqueur**, **Commentateur télé**, **Sobre**), « **Réécrire avec l'IA** », puis pour chaque texte le texte actuel, jusqu'à trois propositions et « Garder l'actuel ». « Revenir au texte calculé » défait un choix. Rien ne change sans un choix. Le titre du livret et les commentaires des invités ne sont jamais réécrits.

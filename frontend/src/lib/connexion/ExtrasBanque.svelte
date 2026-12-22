@@ -70,6 +70,6 @@
     {#if plein}<BoutonMaintenu forme="bouton" nom="Tout vider" onconfirme={() => vider('')} />{/if}
     <input bind:this={champ} type="file" accept=".txt,.md,text/plain,text/markdown" multiple class="sr-only" tabindex="-1" onchange={importer} aria-label="Fichier de la banque" />
   </div>
-  <p class="text-petit text-muted-foreground">Format : sections « # RUMEURS », « # HOROSCOPES », « # MOTS », « # TITRES », « # COURRIER », puis une ligne « - texte » par élément (courrier : « lettre ::: signature ::: réponse »). Balises : {'{prenom}'}, {'{salut}'}, {'{chez}'}, {'{il}'}, {'{e}'}. Les doublons sont ignorés : tu peux réimporter sans risque. Exporte d'abord si tu veux garder une copie avant de vider.</p>
+  <p class="text-petit text-muted-foreground">Format : sections « # RUMEURS », « # HOROSCOPES », « # MOTS », « # TITRES », « # COURRIER », puis une ligne « - texte » par élément (courrier : « lettre ::: signature ::: réponse »). Balises : {'{prenom}'}, {'{salut}'}, {'{chez}'}, {'{il}'}, {'{e}'}, {'{village}'} (Réglages › Les publications › Nom du village). Les doublons sont ignorés : tu peux réimporter sans risque. Exporte d'abord si tu veux garder une copie avant de vider.</p>
   {#if message}<p class="text-secondaire" role="status">{message}</p>{/if}
 </section>
